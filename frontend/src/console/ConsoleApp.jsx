@@ -27,13 +27,14 @@ import { count } from './components/format'
 export default function ConsoleApp({ roles = {} }) {
   const { state, pending, setPending, place, removeAt, reset } = useDraft()
   const [mode, setMode] = useState('exec')
+  const [expanded, setExpanded] = useState(false)
   const [spec, setSpec] = useState(null)
   const [evaluation, setEvaluation] = useState(null)
   // The answer records which request it belongs to, so "still loading" is a
   // comparison rather than a flag someone has to remember to set and clear.
   // Setting a loading flag synchronously inside the effect is what this
   // replaces - see the effect below.
-  const [answer, setAnswer] = useState({ for: null, rows: [], source: 'model' })
+  const [answer, setAnswer] = useState({ for: null, rows: [], source: 'model', signals: null })
   // Which patch window the opening book is drawn from. Three patches is the
   // current meta, twenty is the season, and they disagree about most of the
   // list - so it is the owner's choice, not a constant.
@@ -89,7 +90,7 @@ export default function ConsoleApp({ roles = {} }) {
       if (!live) return
       if (cause) {
         setError(cause)
-        setAnswer({ for: requestKey, rows: [], source: 'model' })
+        setAnswer({ for: requestKey, rows: [], source: 'model', signals: null })
         return
       }
       setError(null)
@@ -97,7 +98,7 @@ export default function ConsoleApp({ roles = {} }) {
 
       const phase = data.phase
       if (!phase?.team) {
-        setAnswer({ for: requestKey, rows: [], source: 'model' })
+        setAnswer({ for: requestKey, rows: [], source: 'model', signals: null })
         return
       }
       suggestPicks(state, phase.team, phase.kind, 200, bookPatches).then((result) => {
@@ -106,6 +107,7 @@ export default function ConsoleApp({ roles = {} }) {
           for: requestKey,
           rows: result.data?.suggestions ?? [],
           source: result.data?.source ?? 'model',
+          signals: result.data?.signals ?? null,
         })
       })
     })
@@ -172,7 +174,7 @@ export default function ConsoleApp({ roles = {} }) {
 
   return (
     <div className="console">
-      <div className="shell">
+      <div className={`shell ${mode} ${expanded ? 'expanded' : ''}`}>
         <header className="hdr">
           <div className="modes" role="group" aria-label="Visualization mode">
             <button type="button" aria-pressed={mode === 'exec'} onClick={() => setMode('exec')}>
@@ -274,6 +276,7 @@ export default function ConsoleApp({ roles = {} }) {
         <SuggestionList
           key={phase?.index ?? 'none'}
           suggestions={suggestions}
+          signals={answer.signals}
           phase={phase}
           roles={roles}
           selected={pending}
@@ -284,6 +287,8 @@ export default function ConsoleApp({ roles = {} }) {
           bookPatches={bookPatches}
           onBookPatches={setBookPatches}
           source={suggestionSource}
+          expanded={expanded}
+          onToggleExpand={() => setExpanded((v) => !v)}
         />
       </div>
 

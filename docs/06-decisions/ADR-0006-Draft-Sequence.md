@@ -22,18 +22,17 @@ which disagree and are explicitly versioned by season. Detail in
 
 ## Decision
 
-**Tournament mode only.** One sequence, 20 actions, blue opens every phase:
+**Tournament mode only.** One sequence, 20 actions, matching official MLBB tournament lobby draft order (Blue opens Phase 1; Red opens Phase 2 and holds final counter-pick):
 
 ```
-ban_1    ban    B R B R B R      3 each   ->  6 bans
+ban_1    ban    B B R R B R      3 each   ->  6 bans
 pick_1   pick   B R R B B R      snake    ->  6 picks
-ban_2    ban    B R B R          2 each   ->  4 bans
-pick_2   pick   B R R B          snake    ->  4 picks
+ban_2    ban    R B R B          2 each   ->  4 bans
+pick_2   pick   R B B R          snake    ->  4 picks
                                  total: 10 bans, 10 picks
 ```
 
-Five picks and five bans per team. Ban phases strictly alternate; pick phases
-snake. Blue acts first in every phase.
+Five picks and five bans per team. Blue opens Phase 1 (`B B R R B R` bans, `B R R B B R` picks); Red opens Phase 2 (`R B R B` bans, `R B B R` picks) and gets the 20th/final counter-pick.
 
 Defined once in `shared/draft_spec.json` and imported by both
 `backend/app/services/draft_spec.py` and `frontend/src/lib/draftSpec.js`.

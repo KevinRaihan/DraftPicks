@@ -6,6 +6,10 @@
  * off screen without them knowing it was there. See ADR-0009.
  */
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 html, body, #root {
   height: 100%;
   margin: 0;

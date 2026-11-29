@@ -196,16 +196,35 @@ def _spec():
         assert got == index, f"index {index} round-tripped to {got}"
         counts[(team, kind)] += 1
     assert spec.phase_at(0) == "ban_1", spec.phase_at(0)
+    assert spec.sequence[:6] == [
+        ("blue", "ban"), ("blue", "ban"), ("red", "ban"),
+        ("red", "ban"), ("blue", "ban"), ("red", "ban"),
+    ], spec.sequence[:6]
+    assert spec.sequence[12:16] == [
+        ("red", "ban"), ("blue", "ban"), ("red", "ban"), ("blue", "ban"),
+    ], spec.sequence[12:16]
+    assert spec.sequence[16:20] == [
+        ("red", "pick"), ("blue", "pick"), ("blue", "pick"), ("red", "pick"),
+    ], spec.sequence[16:20]
 
 
 @check("book move refuses a thin window")
 def _book():
-    from pipeline.meta import book_move
+    from pipeline.meta import ban_signals, book_move, signaled_threats
     empty = pd.DataFrame({"team1_picks": [], "team2_picks": [], "team1_bans": [],
-                          "team2_bans": [], "winner_team": []})
+                          "team2_bans": [], "winner_team": [], "patch": []})
     result = book_move(empty)
     assert result["available"] is False
     assert result["heroes"] == []
+    sig_empty = ban_signals(empty)
+    assert sig_empty["available"] is False
+    assert signaled_threats(["A"], {"B", "C"}, sig_empty) == []
+    fake_sig = {
+        "available": True,
+        "by_ban": {"X": [{"hero": "Y", "lift": 1.8, "diff_pp": 9.0, "rate": 0.25, "baseline": 0.16, "count": 20, "ban_games": 80}]},
+    }
+    assert [r["hero"] for r in signaled_threats(["X"], {"Y", "Z"}, fake_sig)] == ["Y"]
+    assert signaled_threats(["X"], {"Z"}, fake_sig) == []
 
 
 @check("threat list drops heroes with no window evidence")

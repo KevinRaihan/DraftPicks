@@ -12,40 +12,37 @@ import { pct } from './format'
  * track itself is never filled or gradiented.
  */
 export default function WinProbBar({ probability, confidence }) {
-  if (probability == null) {
-    return (
-      <div className="wp">
-        <div className="big">—</div>
-        <div className="cap">Blue win probability</div>
-      </div>
-    )
-  }
-
+  const ready = probability != null
   const half = confidence?.half_width ?? 0.1
-  const low = Math.max(0, probability - half)
-  const high = Math.min(1, probability + half)
+  const prob = ready ? probability : 0.5
+  const low = Math.max(0, prob - half)
+  const high = Math.min(1, prob + half)
   const spread = high - low
 
   return (
     <div className="wp">
       <div className="big">
-        {pct(probability)}<span className="pct">%</span>
+        {ready ? <>{pct(prob)}<span className="pct">%</span></> : '—'}
       </div>
       <div className="cap">Blue win probability</div>
       <div className="track">
         <div className="rule" />
         <div className="cap-l" />
         <div className="cap-r" />
-        <div
-          className="band"
-          style={{ left: `${low * 100}%`, right: `${(1 - high) * 100}%` }}
-          title={`95% band ${pct(low)}–${pct(high)}%`}
-        />
-        <div className="mark" style={{ left: `${probability * 100}%` }} />
+        {ready && (
+          <>
+            <div
+              className="band"
+              style={{ left: `${low * 100}%`, right: `${(1 - high) * 100}%` }}
+              title={`95% band ${pct(low)}–${pct(high)}%`}
+            />
+            <div className="mark" style={{ left: `${prob * 100}%` }} />
+          </>
+        )}
         <div className="ends">
           <span>BLUE</span>
           <span>
-            {spread >= 0.18 ? 'wide — early draft' : `± ${pct(half, 1)} pts`}
+            {!ready ? 'loading…' : spread >= 0.18 ? 'wide — early draft' : `± ${pct(half, 1)} pts`}
           </span>
           <span>RED</span>
         </div>

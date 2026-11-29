@@ -195,8 +195,22 @@ def run_user_stories(api: ApiClient, role_table: Dict[str, List[str]]) -> Dict:
     top5_b3 = [(r["hero"], round(r["book_rate"], 4)) for r in s_b3["suggestions"][:5]]
     top5_b8 = [(r["hero"], round(r["book_rate"], 4)) for r in s_b8["suggestions"][:5]]
     assert top5_b3 != top5_b8, f"book_patches 3 and 8 returned identical book: {top5_b3}"
+    sigs_resp = api.get("/book/signals?patches=8")
+    assert "available" in sigs_resp and "by_ban" in sigs_resp
+    assert "signals" in s_b3 and isinstance(s_b3["signals"]["opponent_threats"], list)
+    if sigs_resp["available"] and sigs_resp["by_ban"]:
+        sig_ban = next(iter(sigs_resp["by_ban"]))
+        sig_target = sigs_resp["by_ban"][sig_ban][0]["hero"]
+        st_sig = {
+            "blue_picks": [], "red_picks": [],
+            "blue_bans": [r["hero"] for r in s_b3["suggestions"][:2] if r["hero"] not in (sig_ban, sig_target)][:2],
+            "red_bans": [sig_ban],
+        }
+        s_after_opp = api.post("/draft/suggest", {**st_sig, "team": "blue", "kind": "ban", "limit": 40, "book_patches": 3})
+        threat_heroes = [t["hero"] for t in s_after_opp["signals"]["opponent_threats"]]
+        assert sig_target in threat_heroes, f"US-03: {sig_ban} ban did not signal {sig_target}: {threat_heroes}"
     report["US-03 Opening Book & Window Switch"] = (
-        f"PASS (pick_rate present on {len(s_b3['suggestions'])} rows; 3p vs 8p differ)"
+        f"PASS (pick_rate present on {len(s_b3['suggestions'])} rows; 3p vs 8p differ; ban signals verified)"
     )
 
     # US-04: Role-Grouped Picks & Window Switching
@@ -224,13 +238,13 @@ def run_user_stories(api: ApiClient, role_table: Dict[str, List[str]]) -> Dict:
         "blue_bans": [solo_by_role["gold_lane"][0], solo_by_role["roam"][0], solo_by_role["exp_lane"][2]],
         "red_bans": [solo_by_role["gold_lane"][1], solo_by_role["roam"][1], solo_by_role["mid_lane"][2]],
     }
-    threats_resp = api.post("/threats?team=blue&patches=3", ban2_state)
-    s_ban2 = api.post("/draft/suggest", {**ban2_state, "team": "blue", "kind": "ban", "limit": 40, "book_patches": 3})
+    threats_resp = api.post("/threats?team=red&patches=3", ban2_state)
+    s_ban2 = api.post("/draft/suggest", {**ban2_state, "team": "red", "kind": "ban", "limit": 40, "book_patches": 3})
     assert s_ban2["source"] == "threat"
     assert [r["hero"] for r in s_ban2["suggestions"][:10]] == [r["hero"] for r in threats_resp["threats"][:10]]
     for row in s_ban2["suggestions"]:
-        assert role_rules.is_feasible(red_three + [row["hero"]], role_table), (
-            f"US-05: ban_2 threat {row['hero']} cannot fit red's open roles"
+        assert role_rules.is_feasible(blue_three + [row["hero"]], role_table), (
+            f"US-05: ban_2 threat {row['hero']} cannot fit blue's open roles"
         )
         assert row["presence"] is not None and "window_win_rate" in row
     report["US-05 Ban-2 Threat Denial"] = (
@@ -348,27 +362,27 @@ def run_permutation_repetition_audit(
         "sample_top3": [t[:3] for t in ban1_top5s],
     }
 
-    # PERM-02: ban_2 across all C(5,3)=10 opponent 3-pick role subsets
+    # PERM-02: ban_2 (index 12, Red acts first) across all C(5,3)=10 opponent (Blue) 3-pick role subsets
     ban2_suggest_top5: List[List[str]] = []
     ban2_paths_top3: List[List[str]] = []
     ban2_by_open: Dict[Tuple[str, ...], List[str]] = {}
     base_bb = [solo["exp_lane"][4], solo["jungle"][4], solo["mid_lane"][4]]
     base_rb = [solo["gold_lane"][4], solo["roam"][4], solo["exp_lane"][5]]
-    fixed_blue = [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0]]
+    fixed_red_ban2 = [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0]]
 
     for filled_roles in itertools.combinations(ROLES, 3):
-        red_picks = [solo[r][1] for r in filled_roles]
+        blue_picks = [solo[r][1] for r in filled_roles]
         open_opp = tuple(r for r in ROLES if r not in filled_roles)
         st = {
-            "blue_picks": fixed_blue, "red_picks": red_picks,
+            "blue_picks": blue_picks, "red_picks": fixed_red_ban2,
             "blue_bans": base_bb, "red_bans": base_rb,
         }
-        taken = set(fixed_blue + red_picks + base_bb + base_rb)
-        sug = api.post("/draft/suggest", {**st, "team": "blue", "kind": "ban", "limit": 40, "book_patches": 3})
+        taken = set(blue_picks + fixed_red_ban2 + base_bb + base_rb)
+        sug = api.post("/draft/suggest", {**st, "team": "red", "kind": "ban", "limit": 40, "book_patches": 3})
         cands = [r["hero"] for r in sug["suggestions"]]
         _assert_no_taken_or_dups(cands, taken, f"PERM-02 ban_2 {filled_roles}")
         for h in cands:
-            assert role_rules.is_feasible(red_picks + [h], role_table), (
+            assert role_rules.is_feasible(blue_picks + [h], role_table), (
                 f"PERM-02: {h} repeated despite opponent filling {filled_roles}"
             )
         ban2_suggest_top5.append(cands[:5])
@@ -397,31 +411,32 @@ def run_permutation_repetition_audit(
         "disjoint_open_overlap": sorted(set(comp_a) & set(comp_b)),
     }
 
-    # PERM-03: pick_2 (index 16, blue 4th pick) across all C(5,3)=10 ally 3-pick role subsets
+    # PERM-03: pick_2 (index 16, red 4th pick) across all C(5,3)=10 ally 3-pick role subsets
     pick_role_top5: List[List[str]] = []
     pick_delta_top5: List[List[str]] = []
     pick_paths_top3: List[List[str]] = []
+    fixed_blue = [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0]]
     fixed_red = [solo["exp_lane"][1], solo["jungle"][1], solo["mid_lane"][1]]
     ban5_bb = base_bb + [solo["gold_lane"][5], solo["exp_lane"][6]]
     ban5_rb = base_rb + [solo["roam"][5], solo["mid_lane"][6]]
 
     for filled_roles in itertools.combinations(ROLES, 3):
-        blue_picks = [solo[r][0] for r in filled_roles]
+        red_picks = [solo[r][1] for r in filled_roles]
         expected_open = sorted(r for r in ROLES if r not in filled_roles)
         st = {
-            "blue_picks": blue_picks, "red_picks": fixed_red,
+            "blue_picks": fixed_blue, "red_picks": red_picks,
             "blue_bans": ban5_bb, "red_bans": ban5_rb,
         }
         ev = api.post("/draft/evaluate", st)
-        assert ev["phase"]["phase"] == "pick_2" and ev["phase"]["team"] == "blue", ev["phase"]
-        taken = set(blue_picks + fixed_red + ban5_bb + ban5_rb)
-        sug = api.post("/draft/suggest", {**st, "team": "blue", "kind": "pick", "limit": 200, "book_patches": 3})
+        assert ev["phase"]["phase"] == "pick_2" and ev["phase"]["team"] == "red", ev["phase"]
+        taken = set(fixed_blue + red_picks + ban5_bb + ban5_rb)
+        sug = api.post("/draft/suggest", {**st, "team": "red", "kind": "pick", "limit": 200, "book_patches": 3})
         assert sorted(sug["open_roles"]) == expected_open
         rows = sug["suggestions"]
         cands = [r["hero"] for r in rows]
         _assert_no_taken_or_dups(cands, taken, f"PERM-03 pick_2 {filled_roles}")
         for h in cands:
-            assert role_rules.is_feasible(blue_picks + [h], role_table)
+            assert role_rules.is_feasible(red_picks + [h], role_table)
         pick_role_top5.append(cands[:5])
         by_delta = sorted(rows, key=lambda r: -r["delta"])
         pick_delta_top5.append([r["hero"] for r in by_delta[:5]])
@@ -430,8 +445,8 @@ def run_permutation_repetition_audit(
         roots = [r["hero"] for r in paths["roots"]]
         _assert_no_taken_or_dups(roots, taken, f"PERM-03 paths {filled_roles}")
         for h in roots:
-            assert role_rules.is_feasible(blue_picks + [h], role_table), (
-                f"PERM-03 paths: {h} illegal for blue {filled_roles}"
+            assert role_rules.is_feasible(red_picks + [h], role_table), (
+                f"PERM-03 paths: {h} illegal for red {filled_roles}"
             )
         pick_paths_top3.append(roots[:3])
 
@@ -447,32 +462,32 @@ def run_permutation_repetition_audit(
         "paths_mean_jaccard": round(_mean_pairwise_jaccard(pick_paths_top3), 3),
     }
 
-    # PERM-04: SAME ally picks (blue holds exp+jungle+mid, open gold+roam)
-    # against 8 COMPLETELY DIFFERENT enemy 3-pick lineups at index 16 (pick_2 blue).
+    # PERM-04: SAME ally picks (red holds exp+jungle+mid, open gold+roam)
+    # against 8 COMPLETELY DIFFERENT enemy (blue) 3-pick lineups at index 16 (pick_2 red).
     enemy_lineups = [
-        [solo["exp_lane"][1], solo["jungle"][1], solo["mid_lane"][1]],
+        [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0]],
         [solo["exp_lane"][2], solo["jungle"][2], solo["mid_lane"][2]],
         [solo["exp_lane"][3], solo["jungle"][3], solo["mid_lane"][3]],
-        [solo["gold_lane"][1], solo["roam"][1], solo["mid_lane"][1]],
+        [solo["gold_lane"][0], solo["roam"][0], solo["mid_lane"][0]],
         [solo["gold_lane"][2], solo["roam"][2], solo["exp_lane"][2]],
         [solo["gold_lane"][3], solo["roam"][3], solo["jungle"][3]],
-        [solo["exp_lane"][1], solo["gold_lane"][2], solo["roam"][3]],
-        [solo["jungle"][2], solo["mid_lane"][3], solo["roam"][1]],
+        [solo["exp_lane"][0], solo["gold_lane"][2], solo["roam"][3]],
+        [solo["jungle"][2], solo["mid_lane"][3], solo["roam"][0]],
     ]
     e_role_top5: List[List[str]] = []
     e_delta_top5: List[List[str]] = []
     e_paths_top3: List[List[str]] = []
     e_wps: List[float] = []
 
-    for red_picks in enemy_lineups:
+    for blue_picks in enemy_lineups:
         st = {
-            "blue_picks": fixed_blue, "red_picks": red_picks,
+            "blue_picks": blue_picks, "red_picks": fixed_red,
             "blue_bans": ban5_bb, "red_bans": ban5_rb,
         }
         ev = api.post("/draft/evaluate", st)
-        assert ev["phase"]["phase"] == "pick_2" and ev["phase"]["team"] == "blue", ev["phase"]
+        assert ev["phase"]["phase"] == "pick_2" and ev["phase"]["team"] == "red", ev["phase"]
         e_wps.append(round(ev["win_probability"], 4))
-        sug = api.post("/draft/suggest", {**st, "team": "blue", "kind": "pick", "limit": 200, "book_patches": 3})
+        sug = api.post("/draft/suggest", {**st, "team": "red", "kind": "pick", "limit": 200, "book_patches": 3})
         rows = sug["suggestions"]
         e_role_top5.append([r["hero"] for r in rows[:5]])
         by_delta = sorted(rows, key=lambda r: -r["delta"])
@@ -494,28 +509,28 @@ def run_permutation_repetition_audit(
         "sample_delta_top3": [t[:3] for t in e_delta_top5[:4]],
     }
 
-    # PERM-05: Blue 5th pick (index 19, last open role = roam) vs 6 different
-    # complete enemy 5-pick lineups. Both composition and cross-composition are active.
-    fixed_blue4 = [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0], solo["gold_lane"][0]]
+    # PERM-05: Red 5th/final counter-pick (index 19, last open role = roam) vs 6 different
+    # complete Blue 5-pick lineups. Both composition and cross-composition are active.
+    fixed_red4 = [solo["exp_lane"][1], solo["jungle"][1], solo["mid_lane"][1], solo["gold_lane"][1]]
     enemy5_lineups = [
-        [solo["exp_lane"][1], solo["jungle"][1], solo["mid_lane"][1], solo["gold_lane"][1], solo["roam"][1]],
+        [solo["exp_lane"][0], solo["jungle"][0], solo["mid_lane"][0], solo["gold_lane"][0], solo["roam"][0]],
         [solo["exp_lane"][2], solo["jungle"][2], solo["mid_lane"][2], solo["gold_lane"][2], solo["roam"][2]],
         [solo["exp_lane"][3], solo["jungle"][3], solo["mid_lane"][3], solo["gold_lane"][3], solo["roam"][3]],
-        [solo["exp_lane"][1], solo["jungle"][2], solo["mid_lane"][3], solo["gold_lane"][1], solo["roam"][2]],
-        [solo["exp_lane"][2], solo["jungle"][3], solo["mid_lane"][1], solo["gold_lane"][2], solo["roam"][3]],
-        [solo["exp_lane"][3], solo["jungle"][1], solo["mid_lane"][2], solo["gold_lane"][3], solo["roam"][1]],
+        [solo["exp_lane"][0], solo["jungle"][2], solo["mid_lane"][3], solo["gold_lane"][0], solo["roam"][2]],
+        [solo["exp_lane"][2], solo["jungle"][3], solo["mid_lane"][0], solo["gold_lane"][2], solo["roam"][3]],
+        [solo["exp_lane"][3], solo["jungle"][0], solo["mid_lane"][2], solo["gold_lane"][3], solo["roam"][0]],
     ]
     p5_role_top5: List[List[str]] = []
     p5_delta_top5: List[List[str]] = []
     p5_paths_top3: List[List[str]] = []
-    for red5 in enemy5_lineups:
+    for blue5 in enemy5_lineups:
         st = {
-            "blue_picks": fixed_blue4, "red_picks": red5,
+            "blue_picks": blue5, "red_picks": fixed_red4,
             "blue_bans": ban5_bb, "red_bans": ban5_rb,
         }
         ev = api.post("/draft/evaluate", st)
-        assert ev["phase"]["index"] == 19 and ev["phase"]["team"] == "blue", ev["phase"]
-        sug = api.post("/draft/suggest", {**st, "team": "blue", "kind": "pick", "limit": 200, "book_patches": 3})
+        assert ev["phase"]["index"] == 19 and ev["phase"]["team"] == "red", ev["phase"]
+        sug = api.post("/draft/suggest", {**st, "team": "red", "kind": "pick", "limit": 200, "book_patches": 3})
         assert sug["open_roles"] == ["roam"], sug["open_roles"]
         rows = sug["suggestions"]
         p5_role_top5.append([r["hero"] for r in rows[:5]])

@@ -6,13 +6,19 @@
     <!-- The console is a fixed-height instrument panel: it must fill the
          viewport exactly and never scroll the page, including on a tablet
          where the browser chrome would otherwise change the height. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="DraftPicks is an open-source competitive MLBB draft console with patch-aware ratings, opening-ban signaling, bipartite role matching, and inspectable evidence sheets." />
     <meta name="color-scheme" content="dark" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
-    <title>Draft Console</title>
+          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+          media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
+    </noscript>
+    <title>DraftPicks — Competitive MLBB Draft Console</title>
   </head>
   <body>
     <div id="root"></div>

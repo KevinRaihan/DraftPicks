@@ -40,15 +40,22 @@ export default function HeroPortrait({ hero, active = true, className = '' }) {
     )
   }
 
+  const slug = safeName(hero)
   return (
     <span className={`portrait ${active ? '' : 'dim'} ${className}`}>
-      <img
-        src={`/heroes/head/${safeName(hero)}.png`}
-        alt=""
-        loading="lazy"
-        draggable="false"
-        onError={() => setFailed(true)}
-      />
+      <picture>
+        <source srcSet={`/heroes/thumb/${slug}.jpg`} type="image/jpeg" />
+        <img
+          src={`/heroes/head/${slug}.png`}
+          alt=""
+          width="64"
+          height="64"
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          onError={() => setFailed(true)}
+        />
+      </picture>
     </span>
   )
 }

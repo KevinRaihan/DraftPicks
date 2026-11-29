@@ -314,6 +314,120 @@ def book_move(games: pd.DataFrame, min_games: int = MIN_BOOK_GAMES) -> Dict:
     }
 
 
+def ban_signals(
+    games: pd.DataFrame,
+    min_games: int = MIN_BOOK_GAMES,
+    min_ban_games: int = 25,
+    min_co: int = 8,
+    min_lift: float = 1.30,
+    min_diff_pp: float = 4.0,
+    top_k: int = 3,
+) -> Dict:
+    """
+    Within-patch opening-ban signaling: P(team picks Y | team banned X in ban_1)
+    compared against that patch's expected pick rate for Y.
+
+    Controlling strictly within each patch ensures patch popularity never
+    masquerades as a ban tell. Returns an honest `available: False` on thin
+    windows.
+    """
+    total = len(games)
+    if total < min_games or "patch" not in games:
+        return {"available": False, "games": total, "by_ban": {}}
+
+    obs: Dict[Tuple[str, str], int] = {}
+    exp: Dict[Tuple[str, str], float] = {}
+    ban_n: Dict[str, int] = {}
+
+    for _, group in games.groupby("patch"):
+        team_games = len(group) * 2
+        if team_games < 40:
+            continue
+        p_picks: Dict[str, int] = {}
+        p_bans: Dict[str, int] = {}
+        p_co: Dict[Tuple[str, str], int] = {}
+        for row in group.itertuples(index=False):
+            for own_bans, own_picks in (
+                (_first_ban_slots(row.team1_bans), row.team1_picks),
+                (_first_ban_slots(row.team2_bans), row.team2_picks),
+            ):
+                picks_set = set(own_picks)
+                bans_set = set(own_bans)
+                for p in picks_set:
+                    p_picks[p] = p_picks.get(p, 0) + 1
+                for b in bans_set:
+                    p_bans[b] = p_bans.get(b, 0) + 1
+                    for p in picks_set:
+                        key = (b, p)
+                        p_co[key] = p_co.get(key, 0) + 1
+        for b, bn in p_bans.items():
+            ban_n[b] = ban_n.get(b, 0) + bn
+            for p, pn in p_picks.items():
+                key = (b, p)
+                if key in p_co:
+                    obs[key] = obs.get(key, 0) + p_co[key]
+                exp[key] = exp.get(key, 0.0) + bn * (pn / team_games)
+
+    grouped: Dict[str, List[Dict]] = {}
+    for (b, p), co in obs.items():
+        if b == p:
+            continue
+        bn = ban_n.get(b, 0)
+        if bn < min_ban_games or co < min_co:
+            continue
+        expected = exp.get((b, p), 0.0)
+        if expected < 3.0:
+            continue
+        lift = co / expected
+        rate = co / bn
+        baseline = expected / bn
+        diff_pp = (rate - baseline) * 100.0
+        if lift < min_lift or diff_pp < min_diff_pp:
+            continue
+        grouped.setdefault(b, []).append({
+            "hero": p,
+            "lift": round(lift, 2),
+            "rate": round(rate, 4),
+            "baseline": round(baseline, 4),
+            "diff_pp": round(diff_pp, 1),
+            "count": int(co),
+            "ban_games": int(bn),
+        })
+
+    by_ban = {
+        b: sorted(rows, key=lambda r: (-r["diff_pp"], -r["lift"]))[:top_k]
+        for b, rows in grouped.items()
+    }
+    return {"available": bool(by_ban), "games": total, "by_ban": by_ban}
+
+
+def signaled_threats(
+    opp_bans: List[str],
+    available: set,
+    signals_payload: Dict,
+    limit: int = 6,
+) -> List[Dict]:
+    """
+    Heroes still available that the opponent's locked ban_1 bans historically
+    telegraph they want to pick. Deduplicated by strongest lift-adjusted shift.
+    """
+    if not opp_bans or not signals_payload.get("available"):
+        return []
+    by_ban = signals_payload.get("by_ban") or {}
+    best_by_hero: Dict[str, Dict] = {}
+    for ban_hero in opp_bans:
+        for row in by_ban.get(ban_hero, ()):
+            target = row["hero"]
+            if target not in available:
+                continue
+            cand = {**row, "signaled_by": ban_hero}
+            prev = best_by_hero.get(target)
+            if prev is None or cand["diff_pp"] > prev["diff_pp"]:
+                best_by_hero[target] = cand
+    ranked = sorted(best_by_hero.values(), key=lambda r: (-r["diff_pp"], -r["lift"]))
+    return ranked[:limit]
+
+
 def role_pick_rates(games: pd.DataFrame) -> Dict[str, Dict[str, float]]:
     """
     {role: {hero: share of that role's picks}} over a window.

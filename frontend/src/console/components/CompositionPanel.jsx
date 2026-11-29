@@ -47,20 +47,23 @@ export default function CompositionPanel({
   }
 
   return (
-    <div className="comp">
-      <div className="comp-h">
+    <div className={`comp ${unavailable ? 'idle' : ''}`}>
+      <div
+        className="comp-h"
+        title="Damage, survivability, control and push require per-game telemetry public feeds do not carry and are omitted."
+      >
         <span>Composition</span>
         <span className="src">
-          {composition?.window_games
-            ? `${composition.window_games.toLocaleString('en-US')} games`
-            : 'model'}
+          {unavailable
+            ? (!picks ? 'awaits first pick' : unavailable)
+            : composition?.window_games
+              ? `${composition.window_games.toLocaleString('en-US')} games`
+              : 'model'}
         </span>
       </div>
 
-      {unavailable && <div className="empty">{unavailable}</div>}
-
       {!unavailable && (
-      <>
+      <div className="comp-rows">
       <Diverging
         label="Hero rating"
         unit="win prob pts"
@@ -106,12 +109,7 @@ export default function CompositionPanel({
         scale={0.12}
         note={coverage(blue, red)}
       />
-
-      <p className="comp-foot">
-        Damage, survivability, control and push need per-game telemetry the
-        corpus does not carry. They are left out rather than estimated.
-      </p>
-      </>
+      </div>
       )}
     </div>
   )

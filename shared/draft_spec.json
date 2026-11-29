@@ -11,10 +11,10 @@
       "bans_per_team": 5,
       "blind_bans": false,
       "phases": [
-        { "name": "ban_1",  "kind": "ban",  "order": ["blue", "red", "blue", "red", "blue", "red"] },
+        { "name": "ban_1",  "kind": "ban",  "order": ["blue", "blue", "red", "red", "blue", "red"] },
         { "name": "pick_1", "kind": "pick", "order": ["blue", "red", "red", "blue", "blue", "red"] },
-        { "name": "ban_2",  "kind": "ban",  "order": ["blue", "red", "blue", "red"] },
-        { "name": "pick_2", "kind": "pick", "order": ["blue", "red", "red", "blue"] }
+        { "name": "ban_2",  "kind": "ban",  "order": ["red", "blue", "red", "blue"] },
+        { "name": "pick_2", "kind": "pick", "order": ["red", "blue", "blue", "red"] }
       ]
     }
   },

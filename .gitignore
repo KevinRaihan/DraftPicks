@@ -123,5 +123,6 @@ models/*.joblib
 # Hero portraits (fetched locally via backend/scripts/download_hero_images.py;
 # not redistributed in git — Moonton artwork)
 frontend/public/heroes/head/
+frontend/public/heroes/thumb/
 frontend/public/heroes/smallmap/
 frontend/public/heroes/hero_mapping.json

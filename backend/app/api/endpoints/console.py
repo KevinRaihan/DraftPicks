@@ -162,11 +162,18 @@ def book(patches: int = Query(default=3, ge=1, le=40)):
     return get_meta_service().book(patches)
 
 
+@router.get("/book/signals")
+def book_signals(patches: int = Query(default=8, ge=1, le=40)):
+    """Within-patch opening-ban tells: which picks banning hero X historically signals."""
+    return get_meta_service().ban_signals(patches)
+
+
 @router.post("/draft/suggest")
 def suggest(request: SuggestRequest):
     """Legal heroes ranked by the win probability that follows from taking one."""
     service = _engine()
     book_order, threat_order = {}, {}
+    phase = None
     if request.kind == "ban":
         phase = _phase_at(request)
         if phase == BOOK_PHASE:
@@ -177,12 +184,41 @@ def suggest(request: SuggestRequest):
         get_meta_service().role_rates(request.book_patches)
         if request.kind == "pick" else None
     )
-    return service.suggest(
+    out = service.suggest(
         request.blue_picks, request.red_picks, request.blue_bans, request.red_bans,
         team=request.team, kind=request.kind, limit=request.limit,
         book=book_order or None, threat=threat_order or None,
         role_rates=rates or None,
     )
+    if request.kind == "ban" and phase == BOOK_PHASE:
+        from pipeline.meta import signaled_threats
+
+        sig_payload = get_meta_service().ban_signals(request.book_patches)
+        taken = (
+            set(request.blue_picks) | set(request.red_picks)
+            | set(request.blue_bans) | set(request.red_bans)
+        )
+        available = {h for h in service.engine.heroes_ if h not in taken}
+        opp_bans = request.red_bans if request.team == "blue" else request.blue_bans
+        opp_threats = signaled_threats(opp_bans, available, sig_payload)
+        by_ban = sig_payload.get("by_ban") or {}
+        enriched_rows = [
+            {**row, "telegraph": by_ban[row["hero"]][0]}
+            if row["hero"] in by_ban else row
+            for row in out.get("suggestions", [])
+        ]
+        return {
+            **out,
+            "suggestions": enriched_rows,
+            "signals": {
+                "available": sig_payload.get("available", False),
+                "games": sig_payload.get("games", 0),
+                "patch_from": sig_payload.get("patch_from"),
+                "patch_to": sig_payload.get("patch_to"),
+                "opponent_threats": opp_threats,
+            },
+        }
+    return out
 
 
 @router.post("/draft/paths")

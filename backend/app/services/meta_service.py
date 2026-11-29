@@ -128,6 +128,36 @@ class MetaService:
                 return {"available": False, "games": 0, "heroes": [],
                         "patches": [], "error": self.error}
 
+    def ban_signals(self, patches: int = DEFAULT_PATCHES) -> Dict:
+        """
+        Within-patch opening-ban tells: which picks a team's ban_1 hero
+        historically signals, cached by patch window.
+        """
+        window_n = max(patches, DEFAULT_PATCHES)
+        key = ("ban_signals", window_n)
+        if key in self._cache:
+            return self._cache[key]
+
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
+            try:
+                from pipeline.meta import ban_signals, recent_patches, window_games
+
+                db_kw = self._db_kwargs()
+                versions = recent_patches(window_n, min_games=MIN_GAMES_PER_PATCH, **db_kw)
+                payload = ban_signals(window_games(patches=versions, **db_kw))
+                payload["patches"] = versions
+                payload["patch_from"] = versions[0] if versions else None
+                payload["patch_to"] = versions[-1] if versions else None
+                self._cache[key] = payload
+                return payload
+            except Exception as exc:
+                self.error = f"{type(exc).__name__}: {exc}"
+                logger.error("ban signals failed: %s", exc)
+                return {"available": False, "games": 0, "by_ban": {},
+                        "patches": [], "error": self.error}
+
     def role_rates(self, patches: int = DEFAULT_PATCHES) -> Dict:
         """{role: {hero: share of that role's picks}} over the window."""
         key = ("role_rates", patches)

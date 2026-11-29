@@ -30,7 +30,7 @@ const ABSENT = {
  * Each group is tappable and opens the evidence for its largest single term.
  */
 export default function AttributionStrip({ groups, terms, onInspect }) {
-  if (!groups) return null
+  const ready = Boolean(groups)
 
   const largestIn = (kind) => {
     const within = (terms ?? []).filter((t) => t.kind === kind && t.ref)
@@ -42,13 +42,11 @@ export default function AttributionStrip({ groups, terms, onInspect }) {
   return (
     <div className="attr">
       {ORDER.map((kind) => {
-        const group = groups[kind]
-        const absent = !group && ABSENT[kind]
+        const group = groups?.[kind]
+        const absent = !ready || (!group && ABSENT[kind])
         const value = group?.delta_wp ?? 0
-        // Below a tenth of a point the term is not doing anything the reader
-        // should weigh; dimming it says so without hiding it.
         const negligible = Math.abs(value) < 0.001
-        const top = largestIn(kind)
+        const top = ready ? largestIn(kind) : null
         return (
           <button
             key={kind}
@@ -56,7 +54,10 @@ export default function AttributionStrip({ groups, terms, onInspect }) {
             className="at"
             onClick={() => top && onInspect?.(top.ref, top.label, top.detail)}
             disabled={!top}
-            title={absent || (top ? `Largest: ${top.label}` : 'No terms of this kind yet')}
+            title={
+              !ready ? 'Loading evaluation'
+                : absent || (top ? `Largest: ${top.label}` : 'No terms of this kind yet')
+            }
           >
             <span className={`v ${negligible || absent ? 'zero' : ''}`}>
               {absent ? '—' : signedPct(value, 2)}
