@@ -1,0 +1,127 @@
+# MLBB Draft System - Git Ignore
+
+# ====================
+# Reference materials (PDFs, docs, notebooks)
+# ====================
+references/
+
+# ====================
+# Environment files (contains API keys)
+# ====================
+.env
+.env.local
+*.env.local
+frontend/.env.local
+!.env.example
+!frontend/.env.example
+
+# ====================
+# Python
+# ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+!frontend/src/lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ====================
+# Virtual environments
+# ====================
+venv/
+ENV/
+env/
+.venv/
+.venv*/
+
+# ====================
+# IDE
+# ====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ====================
+# ML Models & Large Files
+# ====================
+models/*.pkl
+models/*.pt
+deployed/*.pkl
+*.h5
+*.onnx
+
+# ====================
+# Jupyter
+# ====================
+.ipynb_checkpoints/
+*.ipynb
+
+# ====================
+# OS
+# ====================
+.DS_Store
+Thumbs.db
+
+# ====================
+# Node (frontend)
+# ====================
+node_modules/
+.next/
+out/
+.nuxt/
+.cache/
+.temp/
+
+# ====================
+# Logs & Debug
+# ====================
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ====================
+# Raw data (large files)
+# ====================
+data/raw/
+data/features/*.pkl
+
+# ====================
+# Database
+# ====================
+*.db
+*.sqlite3
+
+# SQLite transient files
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Liquipedia page cache (rebuildable, large)
+data/cache/
+
+# Model artifacts
+models/*.joblib
+
+# Hero portraits (fetched locally via backend/scripts/download_hero_images.py;
+# not redistributed in git — Moonton artwork)
+frontend/public/heroes/head/
+frontend/public/heroes/smallmap/
+frontend/public/heroes/hero_mapping.json

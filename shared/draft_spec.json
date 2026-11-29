@@ -1,0 +1,27 @@
+{
+  "spec_version": 1,
+  "updated": "2026-08-30",
+  "note": "Single source of truth for draft sequences. Imported by the backend state machine (backend/app/services/draft_spec.py) and the frontend draft context (frontend/src/lib/draftSpec.js). Never hardcode a sequence anywhere else. See docs/06-decisions/ADR-0006-Draft-Sequence.md.",
+  "default_mode": "tournament",
+  "modes": {
+    "tournament": {
+      "label": "Tournament (MPL / M-series)",
+      "supported": true,
+      "picks_per_team": 5,
+      "bans_per_team": 5,
+      "blind_bans": false,
+      "phases": [
+        { "name": "ban_1",  "kind": "ban",  "order": ["blue", "red", "blue", "red", "blue", "red"] },
+        { "name": "pick_1", "kind": "pick", "order": ["blue", "red", "red", "blue", "blue", "red"] },
+        { "name": "ban_2",  "kind": "ban",  "order": ["blue", "red", "blue", "red"] },
+        { "name": "pick_2", "kind": "pick", "order": ["blue", "red", "red", "blue"] }
+      ]
+    }
+  },
+  "unsupported_modes": {
+    "ranked": "Blind simultaneous bans introduce hidden information the engine does not model. Out of scope: we have no ranked training data.",
+    "brave_draft": "Series-level rule where a hero picked in one game cannot be reused in that series. Out of scope by decision.",
+    "global_ban": "Series-level bans. Out of scope by decision.",
+    "china_6ban": "MSC China Qualifier regional format, 3 bans per team. Excluded from the corpus; see docs/03-data/Match-Schema.md."
+  }
+}

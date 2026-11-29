@@ -1,0 +1,31 @@
+/*
+ * Page reset for the console.
+ *
+ * The body must not scroll: the shell is position:fixed and sized to the
+ * viewport, and any page-level scroll would let a number the user needs move
+ * off screen without them knowing it was there. See ADR-0009.
+ */
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+  overscroll-behavior: none;
+}
+
+body {
+  color: #fff;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Bounded scroll wells get a quiet, always-visible track: a well the user
+   cannot see is a well they will not scroll. */
+.sug-b, .body, .sh-g .rows { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.22) transparent; }
+.sug-b::-webkit-scrollbar, .body::-webkit-scrollbar, .sh-g .rows::-webkit-scrollbar { width: 6px; }
+.sug-b::-webkit-scrollbar-thumb, .body::-webkit-scrollbar-thumb,
+.sh-g .rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,.22); }
+.sug-b::-webkit-scrollbar-track, .body::-webkit-scrollbar-track,
+.sh-g .rows::-webkit-scrollbar-track { background: transparent; }
+
+button { font-family: inherit; border-radius: 0; }

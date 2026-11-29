@@ -1,0 +1,32 @@
+# Pinned to the versions this project is developed and evaluated against, so
+# CI installs the same stack the numbers in metrics/ were produced on. Before
+# 2026-09-04 the pins here were the v1 ones (fastapi 0.109, pydantic 2.6) and
+# had drifted well behind the working environment, which meant CI was never
+# exercising the code as it actually runs.
+
+# --- Web framework ---
+fastapi==0.141.1
+uvicorn==0.52.4
+
+# --- Config & validation ---
+pydantic==2.13.5
+pydantic-settings==2.15.0
+
+# --- Data ---
+pandas==3.0.5
+numpy==2.5.2
+scipy==1.18.1
+requests==2.34.2
+
+# --- Model ---
+# Needed at serving time, not only for training: the fitted engine is a joblib
+# pickle and joblib performs the load itself. These versions must match the
+# ones that produced it; training records them in the manifest beside the
+# artifact under `training_env`, and /health/model reports any drift.
+scikit-learn==1.9.0
+joblib==1.5.3
+
+# Dropped on 2026-09-04 with the v1 ensemble that required them:
+#   xgboost, lightgbm        estimators inside the deleted VotingClassifier
+#   sqlalchemy               the ORM layer; the live path reads SQLite directly
+#   jinja2, python-multipart no templates are rendered and no uploads accepted

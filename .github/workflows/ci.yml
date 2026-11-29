@@ -1,0 +1,78 @@
+# What CI can check, and honestly nothing more.
+#
+# The corpus (backend/data/mlbb.db) and the fitted engine are untracked, so
+# this cannot run the evaluation suite - there are no games here to evaluate
+# on. It runs the invariants that hold by construction, which are the failures
+# that are silent: an antisymmetry violation does not raise, it just quietly
+# makes the engine prefer blue.
+#
+# "Has this retrain got worse" needs the corpus and runs locally, after
+# training, via pipeline/check_regression.py.
+
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  invariants:
+    name: Model invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Invariants
+        run: python -m pipeline.verify
+
+      - name: E2E HTTP and permutation suite
+        run: python -m pipeline.e2e_suite --games 400
+
+      - name: Portrait coverage
+        # Skips itself when the corpus is absent, which it is here - kept so
+        # the step exists the moment a runner does have the database.
+        run: python backend/scripts/check_hero_images.py
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        # Blocking as of 2026-09-02. The eight pre-existing violations were
+        # fixed rather than silenced, so this can enforce rather than report.
+        run: npx eslint src --ext .jsx,.js
+
+      - name: Build
+        run: npm run build
+
+      - name: Render smoke
+        # `vite build` proves the module graph resolves; it does not prove a
+        # component runs. This renders the console with the API stubbed, which
+        # is what caught a panel losing its heading during the lint fixes.
+        run: npm run smoke

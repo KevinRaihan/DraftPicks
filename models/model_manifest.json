@@ -1,0 +1,130 @@
+{
+  "manifest_version": 1,
+  "trained_at": "2026-11-29T15:26:48",
+  "model_sha256": "ea5038e0d7cf47b4e86dd9b4b82506b3f099b8eb94f5c28b2cec4b0a7794f43a",
+  "hero_index_sha256": "820f9f048a250e5401df8505b7129c707cdf40100a5f59895689eceffc2ba4f0",
+  "n_heroes": 133,
+  "n_features": 7,
+  "feature_names": [
+    "side",
+    "hero",
+    "duo",
+    "matchup",
+    "ban",
+    "composition",
+    "cross"
+  ],
+  "training_env": {
+    "scikit-learn": "1.9.0",
+    "joblib": "1.5.3",
+    "numpy": "2.5.2",
+    "scipy": "1.18.1"
+  },
+  "model_type": "rating_engine",
+  "calibration_temperature": 1.1,
+  "cross_weights": {
+    "burst vs cc": -0.1284416781566839,
+    "burst vs dps": 0.30130921839280006,
+    "burst vs sustain": 0.627710259748528,
+    "burst vs poke": 2.554880330390889,
+    "burst vs tank": -1.8854897296937358,
+    "burst vs assassin": -1.9461958350197266,
+    "burst vs support": -0.3510745062873936,
+    "cc vs dps": -1.4655789641978387,
+    "cc vs sustain": 2.2472490052691843,
+    "cc vs poke": -2.347370248474771,
+    "cc vs tank": -0.2140845292523324,
+    "cc vs assassin": 1.229095190791305,
+    "cc vs support": 0.8489542240841145,
+    "dps vs sustain": -3.9287405640481348,
+    "dps vs poke": 0.7140118378121351,
+    "dps vs tank": 2.973503658748249,
+    "dps vs assassin": 0.37762281788553986,
+    "dps vs support": -1.449546367931605,
+    "sustain vs poke": -5.2870988172357,
+    "sustain vs tank": 2.4407648722317954,
+    "sustain vs assassin": 2.3562325775359922,
+    "sustain vs support": 3.43567931176367,
+    "poke vs tank": -2.9149146359970577,
+    "poke vs assassin": 0.790289728540206,
+    "poke vs support": 2.5014210784192663,
+    "tank vs assassin": -1.4002463020843057,
+    "tank vs support": -2.5153056158200755,
+    "assassin vs support": -4.4949169852502955
+  },
+  "composition_weights": {
+    "burst": -11.01347584474027,
+    "cc": -8.656909662589376,
+    "dps": -5.849037752796905,
+    "sustain": -9.72156582375816,
+    "poke": -10.76473105578883,
+    "tank": -7.678650026635885,
+    "assassin": -10.130942337663134,
+    "support": -6.190984615415694,
+    "mean_magic": 18.90371497791775,
+    "magic_spread": 140.22136864745235,
+    "mean_mobility": 0.5905444693038938,
+    "known": 0.0
+  },
+  "config": {
+    "hero_prior": 400.0,
+    "duo_prior": 12000.0,
+    "matchup_prior": 12000.0,
+    "ban_prior": 200.0,
+    "recency_half_life_days": null,
+    "ban_weight": 1.0,
+    "recency_half_life_patches": 40.0,
+    "change_decay": 0.7,
+    "hero_recency_half_life_days": 0,
+    "hero_recency_half_life_patches": 20.0,
+    "hero_change_decay": 1.0,
+    "archetype_prior": null
+  },
+  "corpus": {
+    "games": 31965,
+    "train": 20943,
+    "val": 4488,
+    "test": 4488,
+    "train_end": "2025-06-01 15:00",
+    "test_start": "2026-04-26 00:00",
+    "max_tier": 3
+  },
+  "test_results": [
+    {
+      "model": "side_only",
+      "n": 4488,
+      "log_loss": 0.6930368903497038,
+      "brier": 0.24994484998921482,
+      "accuracy": 0.5084670231729055,
+      "ece": 0.0040669977410037195,
+      "accuracy_over_baseline": 0.0
+    },
+    {
+      "model": "solo_rating",
+      "n": 4488,
+      "log_loss": 0.6991644592156436,
+      "brier": 0.2528560489348177,
+      "accuracy": 0.518270944741533,
+      "ece": 0.04525527077748961,
+      "accuracy_over_baseline": 0.009803921568627527
+    },
+    {
+      "model": "rating_engine_raw",
+      "n": 4488,
+      "log_loss": 0.6889704088736089,
+      "brier": 0.24791179900453086,
+      "accuracy": 0.5349821746880571,
+      "ece": 0.019114133795371163,
+      "accuracy_over_baseline": 0.026515151515151603
+    },
+    {
+      "model": "rating_engine",
+      "n": 4488,
+      "log_loss": 0.6866113730444298,
+      "brier": 0.24675413499193266,
+      "accuracy": 0.5492424242424242,
+      "ece": 0.004323144754144155,
+      "accuracy_over_baseline": 0.04077540106951871
+    }
+  ]
+}

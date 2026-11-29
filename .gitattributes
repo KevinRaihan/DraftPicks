@@ -1,0 +1,38 @@
+# Normalize all text files to LF in the repository.
+# Without this, the CRLF working tree on Windows shows every file as fully
+# modified when the repo is used from WSL, making diffs unreadable.
+* text=auto eol=lf
+
+# Windows-native scripts must keep CRLF in the working tree.
+*.ps1   text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# Explicit text types
+*.py    text
+*.js    text
+*.jsx   text
+*.ts    text
+*.tsx   text
+*.json  text
+*.css   text
+*.html  text
+*.md    text
+*.csv   text
+*.yml   text
+*.yaml  text
+*.svg   text
+*.txt   text
+
+# Binary — never diff, never normalize
+*.pkl   binary
+*.pt    binary
+*.db    binary
+*.sqlite3 binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.ico   binary
+*.pdf   binary
+*.ipynb binary

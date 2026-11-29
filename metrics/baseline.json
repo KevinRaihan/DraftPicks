@@ -1,0 +1,5 @@
+{
+  "rolling_log_loss": 0.6850200003179988,
+  "rolling_accuracy": 0.5582674458576831,
+  "pick_top5_over_chance": 0.062172195825081156
+}

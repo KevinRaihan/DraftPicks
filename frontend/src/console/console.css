@@ -1,0 +1,652 @@
+/*
+ * Draft console layout. Governed by ADR-0009-Fixed-Shell-Overlay-Detail.
+ *
+ * Fixed shell, bounded scroll wells, overlay detail. The page never scrolls;
+ * long content scrolls inside its own box. Nothing expands inline, because on
+ * a fixed-height screen growing one panel evicts another - which is the
+ * scrolling problem wearing a different hat.
+ *
+ * Sizing is in container query units against the shell, so one layout spans
+ * 1.43 (iPad landscape) through 1.78 (16:9) without a media query per device.
+ * The target is the *shortest* aspect: a layout tuned to 16:9 overflows a
+ * tablet by about a quarter of its height, while the reverse degrades into
+ * slack.
+ */
+
+.console {
+  container-type: size;
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 6.4cqh 1fr 19cqh;
+  font-size: clamp(11px, 1.62cqh, 22px);
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.hdr {
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  padding: 0 1.1em;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.modes { display: flex; gap: .35em; flex: none; }
+.modes button {
+  font: 500 .82em/1 var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--faint);
+  background: none;
+  border: 0;
+  padding: .55em .75em;
+  min-height: var(--touch);
+  cursor: pointer;
+}
+.modes button[aria-pressed="true"] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--fg); }
+.modes button:focus-visible { outline: 2px solid var(--line-loud); outline-offset: -2px; }
+
+.hdr .ctx {
+  font: 400 .8em/1 var(--mono);
+  color: var(--faint);
+  letter-spacing: .04em;
+  margin-left: auto;
+  display: flex;
+  gap: 1.2em;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.hdr .ctx b { color: var(--dim); font-weight: 400; }
+.hdr .credit {
+  color: var(--faint);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.hdr .credit:hover { color: var(--dim); border-bottom-color: var(--line-loud); }
+.hdr .credit:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 2px; }
+
+.hdr .reset {
+  font: 500 .78em/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--faint); background: none; border: 1px solid var(--line);
+  padding: .5em .8em; min-height: 2.4em; cursor: pointer; flex: none;
+}
+.hdr .reset:hover { color: var(--fg); border-color: var(--line-loud); }
+
+/* ----------------------------------------------------------------- main */
+
+.main { display: grid; min-height: 0; border-bottom: 1px solid var(--line); }
+.main.exec { grid-template-columns: 11.5cqw 1fr 11.5cqw; }
+.main.expert { grid-template-columns: 7.6cqw 1fr 1fr 7.6cqw; }
+
+/* ---------------------------------------------------------------- rails */
+
+.rail { display: flex; flex-direction: column; gap: .3em; padding: .55em .5em .65em; min-height: 0; }
+.rail.blue { border-right: 1px solid var(--line); }
+.rail.red  { border-left: 1px solid var(--line); }
+
+/* Team colour appears as a filled block carrying the label, not as an edge
+   accent. A hairline of colour is decoration; a block that says BLUE 3/5 is
+   the identifier doing a job. */
+.rail-lab {
+  font: 600 .74em/1 var(--mono); letter-spacing: .14em; color: #fff;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: .62em .6em; flex: none; margin-bottom: .35em;
+}
+.rail.blue .rail-lab { background: var(--blue); }
+.rail.red  .rail-lab { background: var(--red); }
+
+.slot {
+  display: flex; align-items: center; gap: .45em; min-height: 0;
+  background: none; border: 0; padding: 0; width: 100%; text-align: left;
+  color: inherit; font: inherit; cursor: default;
+}
+.slot.active { cursor: pointer; }
+.slot.active:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 2px; }
+.tile {
+  width: 2.5em; height: 2.5em; flex: none; border: 1px solid var(--line);
+  background: var(--raised); display: grid; place-items: center;
+  font: 500 .8em/1 var(--mono); color: var(--dim); overflow: hidden;
+}
+.slot.filled .tile { border-color: var(--line-loud); color: var(--fg); }
+.slot.empty .tile { border-style: dashed; color: var(--ghost); }
+.rail.blue .slot.turn .tile { border-color: var(--blue); border-style: solid; background: rgba(29,78,216,.22); }
+.rail.red  .slot.turn .tile { border-color: var(--red);  border-style: solid; background: rgba(185,28,28,.22); }
+.slot .nm {
+  font-size: .8em; color: var(--dim); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.slot.filled .nm { color: var(--fg); }
+
+.bans {
+  margin-top: auto; display: flex; flex-wrap: wrap; gap: .25em;
+  padding-top: .45em; border-top: 1px solid var(--line); flex: none;
+}
+.ban {
+  width: 2em; height: 2em; border: 1px solid var(--line); background: var(--raised);
+  display: grid; place-items: center; font: 400 .68em/1 var(--mono);
+  color: var(--faint); position: relative; padding: 0; cursor: default;
+}
+.ban.filled::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to bottom right, transparent calc(50% - .5px),
+              var(--ghost) 50%, transparent calc(50% + .5px));
+}
+.rail.blue .ban.turn { border-color: var(--blue); background: rgba(29,78,216,.22); }
+.rail.red  .ban.turn { border-color: var(--red);  background: rgba(185,28,28,.22); }
+
+/* --------------------------------------------------------- exec centre */
+
+.stage {
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 1.4em; padding: 1.2em 2em; min-height: 0;
+}
+.wp { text-align: center; }
+.wp .big {
+  font: 500 6em/1 var(--mono); letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.wp .big .pct { font-size: .4em; color: var(--dim); }
+.wp .cap {
+  font: 500 .8em/1 var(--mono); letter-spacing: .16em; color: var(--faint);
+  text-transform: uppercase; margin-top: .55em;
+}
+.track { margin-top: 1.4em; position: relative; height: 2.4em; }
+.track .rule { position: absolute; top: 1.05em; left: 0; right: 0; height: 1px; background: var(--line); }
+.track .cap-l, .track .cap-r { position: absolute; top: .45em; width: 2px; height: 1.2em; }
+.track .cap-l { left: 0; background: var(--blue); }
+.track .cap-r { right: 0; background: var(--red); }
+.track .band {
+  position: absolute; top: .82em; height: .62em; background: rgba(255,255,255,.10);
+  border-left: 1px solid var(--ghost); border-right: 1px solid var(--ghost);
+}
+.track .mark { position: absolute; top: .15em; width: 2px; height: 2em; background: var(--fg); }
+.track .ends {
+  position: absolute; top: 1.75em; left: 0; right: 0; display: flex;
+  justify-content: space-between; font: 400 .74em/1 var(--mono);
+  color: var(--faint); letter-spacing: .1em;
+}
+
+.attr { display: grid; grid-template-columns: repeat(5, 1fr); gap: .7em;
+        border-top: 1px solid var(--line); padding-top: 1em; }
+.at {
+  text-align: center; padding: .45em .2em; border: 1px solid transparent;
+  background: none; color: inherit; font: inherit; cursor: pointer;
+  min-height: var(--touch);
+}
+.at:hover, .at:focus-visible { border-color: var(--line); background: var(--raised); outline: none; }
+.at .v { font: 500 1.45em/1 var(--mono); font-variant-numeric: tabular-nums; }
+.at .v.zero { color: var(--faint); }
+.at .k {
+  font: 500 .72em/1 var(--mono); letter-spacing: .13em; color: var(--faint);
+  text-transform: uppercase; margin-top: .45em;
+}
+
+/* ---------------------------------------------------------- suggestions */
+
+.sug { display: flex; flex-direction: column; min-height: 0; }
+.sug-h {
+  display: flex; align-items: center; gap: .9em; padding: .35em 1em;
+  border-bottom: 1px solid var(--line); flex: none;
+}
+/* The acting side is carried by the same filled block as the rails, so the
+   answer to "who is picking" is the same shape in both places. */
+.sug-h .ph {
+  font: 600 .78em/1 var(--mono); letter-spacing: .14em; text-transform: uppercase;
+  white-space: nowrap; padding: .7em .85em; color: #fff; background: var(--ghost);
+}
+.sug-h .ph.blue { background: var(--blue); }
+.sug-h .ph.red  { background: var(--red); }
+.sug-h .ph .who { opacity: .6; }
+.sug-h input {
+  font: 400 .82em/1 var(--mono); color: var(--fg); background: var(--raised);
+  border: 1px solid var(--line); padding: .6em .8em; flex: 1; max-width: 18em;
+  min-height: 2.4em; border-radius: 0;
+}
+.sug-h input::placeholder { color: var(--faint); }
+.sug-h input:focus { outline: none; border-color: var(--line-loud); }
+.commit {
+  margin-left: auto; font: 600 .78em/1 var(--mono); letter-spacing: .14em;
+  text-transform: uppercase; border: 1px solid var(--fg); padding: .7em 1.2em;
+  background: var(--fg); color: var(--bg); cursor: pointer; min-height: 2.6em;
+  white-space: nowrap; flex: none;
+}
+.commit[disabled] { background: none; color: var(--faint); border-color: var(--line); cursor: not-allowed; }
+
+.sug-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* The evidence bar takes the flexible column, so the space between the hero
+   name and the numbers is filled by something that means something. Before
+   this the hero name held the 1fr and pushed every figure to the far right of
+   a 1920px screen, which left a third of the row empty and the numbers
+   unreadable as a group. Header and data share this grid exactly. */
+.srow {
+  display: grid;
+  grid-template-columns: 2em 2.3em 11em 5.2em minmax(5em, 1fr) 5em 4.4em 5em;
+  align-items: center; gap: .8em; padding: .3em 1.1em; font-size: .84em;
+  border-bottom: 1px solid var(--line); width: 100%; background: none;
+  border-left: 0; border-right: 0; border-top: 0; color: inherit;
+  font-family: inherit; cursor: pointer; text-align: left; min-height: 2.5em;
+}
+.srow.head {
+  color: var(--faint); font: 500 .72em/1 var(--mono); letter-spacing: .13em;
+  text-transform: uppercase; cursor: default; position: sticky; top: 0;
+  background: var(--bg); z-index: 1;
+}
+.srow.head .sort-h {
+  background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+  color: var(--faint); text-align: right; width: 100%;
+}
+.srow.head .sort-h:hover, .srow.head .sort-h.on { color: var(--fg); }
+.srow.head .sort-h:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 2px; }
+.srow:hover:not(.head) { background: var(--raised); }
+.srow.sel { background: var(--raised); box-shadow: inset 3px 0 0 var(--fg); }
+.sug.blue .srow.sel { box-shadow: inset 3px 0 0 var(--blue); }
+.sug.red  .srow.sel { box-shadow: inset 3px 0 0 var(--red); }
+.sug.blue .commit { background: var(--blue); border-color: var(--blue); color: #fff; }
+.sug.red  .commit { background: var(--red);  border-color: var(--red);  color: #fff; }
+.sug.blue .commit[disabled], .sug.red .commit[disabled] {
+  background: none; color: var(--faint); border-color: var(--line);
+}
+.srow:focus-visible { outline: 2px solid var(--line-loud); outline-offset: -2px; }
+.srow .rk { font-family: var(--mono); color: var(--faint); text-align: right; }
+.srow .tl {
+  width: 2.1em; height: 2.1em; border: 1px solid var(--line); background: var(--raised);
+  display: grid; place-items: center; font: 500 .76em/1 var(--mono); color: var(--dim);
+}
+.srow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .ro { font-family: var(--mono); color: var(--faint); font-size: .88em; }
+.srow .ro.none { color: var(--ghost); }
+.srow .dl, .srow .af, .srow .nn {
+  font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right;
+}
+.srow .nn { color: var(--dim); }
+/* A win rate below the reporting threshold is shown, not hidden - but it must
+   not read like one that is trustworthy (ADR-0007). */
+.srow .af.thin { color: var(--ghost); }
+/* The games count is a real button now, so it can be reached by keyboard.
+   It carries no button chrome - the row is dense and a bordered control in
+   every row would read as the primary action, which it is not. */
+.srow .nnb {
+  background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
+  font: inherit; color: inherit; text-align: right; width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.srow .nnb:hover { color: var(--fg); text-decoration: underline; }
+.srow .nnb:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 1px; }
+/* The book's window picker. Sits in the header beside the filter, because it
+   changes what the list *is* rather than filtering it. */
+.bookw { display: flex; align-items: center; gap: .4em; font-size: .74em; }
+.bookw > span {
+  color: var(--faint); font-family: var(--mono); letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.bookw select {
+  background: var(--raised); color: var(--fg); border: 1px solid var(--line-loud);
+  font: inherit; font-family: var(--mono); padding: .3em .4em; cursor: pointer;
+  min-height: 2.2em;
+}
+.bookw select:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 1px; }
+
+/* A role group heading inside the suggestion grid. Spans every column, because
+   it labels the rows beneath it rather than sitting in one of them. */
+.srowg {
+  display: block; padding: .55em 1.1em .3em;
+  border-bottom: 1px solid var(--line); background: var(--bg);
+  font: 500 .68em/1 var(--mono); letter-spacing: .14em;
+  text-transform: uppercase; color: var(--faint);
+}
+
+.sug-note {
+  margin: 0; padding: .7em 1.1em; font-size: .78em; line-height: 1.5;
+  color: var(--faint); border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+.srow .ebar { height: .55em; background: var(--raised); position: relative; }
+.srow .ebar i { position: absolute; inset: 0 auto 0 0; background: var(--dim); display: block; }
+.srow .ebar i.thin {
+  background: repeating-linear-gradient(45deg, var(--dim) 0 2px, transparent 2px 4px);
+}
+
+/* ------------------------------------------------------------- overlays */
+
+.scrim {
+  position: absolute; inset: 0; background: rgba(0, 0, 0, .74);
+  display: grid; place-items: center; padding: 3cqh; z-index: 20;
+}
+.sheet {
+  width: min(64cqw, 780px); max-height: 88cqh; background: var(--bg);
+  border: 1px solid var(--line-loud); display: flex; flex-direction: column;
+  font-size: 1em;
+}
+.sh-h {
+  display: flex; align-items: flex-start; gap: 1em;
+  padding: 1em 1.2em .9em; border-bottom: 1px solid var(--line); flex: none;
+}
+.sh-h .t { font: 500 1.15em/1.25 var(--sans); }
+.sh-h .s {
+  font: 400 .78em/1 var(--mono); color: var(--faint);
+  letter-spacing: .08em; margin-top: .5em; text-transform: uppercase;
+}
+.sh-h .v { margin-left: auto; text-align: right; flex: none; }
+.sh-h .v .n { font: 500 2em/1 var(--mono); font-variant-numeric: tabular-nums; }
+.sh-h .x {
+  font: 400 1em/1 var(--mono); color: var(--faint); background: none; border: 0;
+  cursor: pointer; flex: none; min-width: var(--touch); min-height: var(--touch);
+}
+.sh-h .x:hover { color: var(--fg); }
+
+.sh-ci { padding: .9em 1.2em; border-bottom: 1px solid var(--line); flex: none; }
+.sh-lbl { font: 500 .72em/1 var(--mono); letter-spacing: .14em; color: var(--faint); text-transform: uppercase; }
+.ci { position: relative; height: 2.2em; margin-top: .65em; }
+.ci .rl { position: absolute; top: 1em; left: 0; right: 0; height: 1px; background: var(--line); }
+.ci .zr { position: absolute; top: .35em; height: 1.3em; width: 1px; background: var(--line-loud); }
+.ci .bd {
+  position: absolute; top: .72em; height: .55em;
+  background: repeating-linear-gradient(45deg, var(--dim) 0 2px, transparent 2px 4px);
+  border-left: 1px solid var(--dim); border-right: 1px solid var(--dim);
+}
+.ci .pt { position: absolute; top: .25em; width: 2px; height: 1.5em; background: var(--fg); }
+.ci .sc {
+  position: absolute; top: 1.65em; left: 0; right: 0; display: flex;
+  justify-content: space-between; font: 400 .72em/1 var(--mono); color: var(--faint);
+}
+
+.sh-b {
+  padding: 1em 1.2em; display: grid; grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: .55em 1em; border-bottom: 1px solid var(--line); font-size: .88em;
+  margin: 0; flex: none;
+}
+.sh-b dt {
+  font: 500 .78em/1.5 var(--mono); letter-spacing: .1em;
+  color: var(--faint); text-transform: uppercase;
+}
+.sh-b dd { margin: 0; color: var(--dim); }
+.sh-b dd b { color: var(--fg); font-weight: 500; font-family: var(--mono); }
+
+.warn {
+  margin: 0; padding: .8em 1.2em; border-bottom: 1px solid var(--line);
+  background: var(--raised); font-size: .86em; display: flex; gap: .65em; flex: none;
+}
+.warn .mk { font-family: var(--mono); color: var(--dim); flex: none; }
+.warn span { color: var(--dim); }
+.warn b { color: var(--fg); font-weight: 500; }
+
+.sh-g { padding: .85em 1.2em 1em; min-height: 0; display: flex; flex-direction: column; }
+.sh-g .lbl { display: flex; justify-content: space-between; flex: none; }
+.sh-g .rows { overflow-y: auto; min-height: 0; margin-top: .5em; }
+
+.empty {
+  padding: 2.5em 1.2em; text-align: center; color: var(--faint);
+  font: 400 .9em/1.6 var(--mono);
+}
+
+/* -------------------------------------------------------------- states */
+
+.loading { color: var(--faint); font: 400 .82em/1 var(--mono); letter-spacing: .1em; }
+.err {
+  color: var(--fg); font: 400 .84em/1.5 var(--mono); padding: 1em;
+  border: 1px solid var(--line-loud); background: var(--raised); margin: 1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* --------------------------------------------------- expert panes (P4c) */
+
+.quad { display: grid; grid-template-rows: 1fr 1fr; min-height: 0; }
+.main.expert > .quad:first-of-type .pane { border-right: 1px solid var(--line); }
+.pane {
+  padding: .8em 1em; min-height: 0; display: flex; flex-direction: column;
+  border-bottom: 1px solid var(--line);
+}
+.quad .pane:last-child { border-bottom: none; }
+.pane-h {
+  font: 600 .74em/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--faint); display: flex; justify-content: space-between;
+  align-items: center; margin-bottom: .75em; flex: none;
+}
+.pane-h .ex { color: var(--dim); letter-spacing: 0; }
+.body { flex: 1; min-height: 0; overflow-y: auto; }
+
+.wf { display: flex; flex-direction: column; gap: .3em; font-size: .86em; }
+.wf .row {
+  display: grid; grid-template-columns: minmax(0, 6em) 3.6em 1fr;
+  align-items: center; gap: .55em; background: none; border: 0; padding: .18em .1em;
+  color: inherit; font: inherit; cursor: pointer; text-align: left; width: 100%;
+}
+.wf .row:hover { background: var(--raised); }
+.wf .row:focus-visible { outline: 2px solid var(--line-loud); outline-offset: -2px; }
+.wf .lab { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf .num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.wf .gut { position: relative; height: .8em; background: var(--raised); }
+.wf .gut::before {
+  content: ""; position: absolute; left: 50%; top: -.12em; bottom: -.12em;
+  width: 1px; background: var(--line-loud);
+}
+.wf .bar { position: absolute; top: 0; bottom: 0; background: var(--fg); }
+.wf .bar.thin {
+  background: repeating-linear-gradient(45deg, var(--dim) 0 2px, transparent 2px 4px);
+}
+
+/* ------------------------------------------------- composition (exec) */
+
+.comp { border-top: 1px solid var(--line); padding-top: .85em; display: flex;
+        flex-direction: column; gap: .55em; }
+.comp-h {
+  font: 600 .74em/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--faint); display: flex; justify-content: space-between;
+}
+.comp-h .src { letter-spacing: .04em; }
+.cmp-row { display: flex; flex-direction: column; gap: .22em; }
+.cmp-lab {
+  display: flex; justify-content: space-between; font: 400 .74em/1 var(--mono);
+  color: var(--faint); letter-spacing: .06em; text-transform: uppercase;
+}
+.cmp-lab .u { color: var(--ghost); }
+.cmp-body { display: grid; grid-template-columns: 4.6em 1fr 4.6em; align-items: center; gap: .7em; }
+.cmp-v {
+  font: 500 1.05em/1 var(--mono); font-variant-numeric: tabular-nums;
+  background: none; border: 0; padding: .25em 0; color: var(--fg); cursor: pointer;
+}
+.cmp-v[disabled] { cursor: default; }
+.cmp-v.blue { text-align: right; }
+.cmp-v.red { text-align: left; }
+.cmp-bar { position: relative; height: .75em; background: var(--raised); }
+.cmp-bar .axis {
+  position: absolute; left: 50%; top: -.18em; bottom: -.18em; width: 1px;
+  background: var(--line-loud);
+}
+/* The filled half states which side the advantage sits with - the one place
+   besides the rails where team colour appears. */
+.cmp-bar .fill { position: absolute; top: 0; bottom: 0; }
+.cmp-bar .fill.blue { background: var(--blue); }
+.cmp-bar .fill.red { background: var(--red); }
+.comp-foot {
+  margin: .3em 0 0; font: 400 .72em/1.5 var(--mono); color: var(--ghost);
+  letter-spacing: .02em;
+}
+
+/* ------------------------------------------------------- sequence tree */
+
+/* The sequence tree. HTML, not SVG: the old drawing scaled with
+   preserveAspectRatio="none" and stretched its own labels, which a hero's
+   name cannot survive. Portrait is fixed-width, name truncates - a narrow
+   pane loses the name and never the identity. */
+.tree {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; justify-content: space-evenly;
+  height: 100%; gap: .3em;
+}
+.tpath { display: flex; align-items: center; min-width: 0; gap: 0; }
+.tlink {
+  flex: 0 0 .9em; height: 0; border-top: 1px solid var(--ghost); align-self: center;
+}
+.tpath.on .tlink { border-top-color: var(--dim); }
+.tnd {
+  display: flex; align-items: center; gap: .45em; min-width: 0; flex: 1 1 0;
+  background: var(--raised); border: 1px solid var(--line-loud);
+  color: inherit; font: inherit; font-size: .82em; text-align: left;
+  padding: .28em .45em; cursor: pointer; overflow: hidden;
+}
+.tnd.blue { border-color: var(--blue); }
+.tnd.red { border-color: var(--red); }
+.tnd.sel { background: var(--line); border-color: var(--fg); }
+.tnd:hover { background: var(--line); }
+.tnd:focus-visible { outline: 2px solid var(--line-loud); outline-offset: 1px; }
+.tnd .tpt {
+  flex: 0 0 auto; width: 1.7em; height: 1.7em; position: relative;
+  overflow: hidden; background: var(--bg); border: 1px solid var(--line);
+}
+.tnd .tnm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A ban is not a pick and must not look like one: the name is struck and the
+   portrait drained, matching how the ban rail already reads. */
+.tnd.ban .tnm { text-decoration: line-through; color: var(--faint); }
+.tnd.ban .portrait img { filter: saturate(.1) brightness(.5); }
+.tnd .tkd {
+  flex: 0 0 auto; margin-left: auto; padding-left: .3em;
+  color: var(--faint); font-size: .82em; line-height: 1;
+}
+.tsc {
+  flex: 0 0 auto; padding-left: .6em; font-family: var(--mono);
+  font-variant-numeric: tabular-nums; color: var(--faint); font-size: .82em;
+}
+.tsc.on { color: var(--fg); }
+
+/* ------------------------------------------------------ path comparison */
+
+.paths { display: flex; flex-direction: column; gap: .3em; height: 100%; }
+.prow {
+  display: grid; grid-template-columns: 1.4em minmax(0, 1fr) 3.2em 7em;
+  align-items: center; gap: .55em; background: none; border: 0; padding: .28em .1em;
+  color: inherit; font: inherit; font-size: .84em; cursor: pointer; text-align: left;
+}
+.prow:hover { background: var(--raised); }
+.prow.sel { background: var(--raised); box-shadow: inset 2px 0 0 var(--fg); }
+.prow .tag { font-family: var(--mono); color: var(--faint); }
+.prow .who {
+  color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: .92em;
+}
+.prow .num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.prow .gut { position: relative; height: .7em; background: var(--raised); }
+.prow .gut .axis {
+  position: absolute; left: 50%; top: -.15em; bottom: -.15em; width: 1px;
+  background: var(--line-loud);
+}
+.prow .gut .bar { position: absolute; top: 0; bottom: 0; background: var(--fg); }
+.paths-foot {
+  margin-top: auto; font: 400 .72em/1.5 var(--mono); color: var(--ghost);
+  letter-spacing: .04em;
+}
+
+/* ------------------------------------------------------------ meta pane */
+
+.meta { display: flex; flex-direction: column; gap: .2em; height: 100%; }
+.mrow {
+  display: grid; grid-template-columns: minmax(0, 5.6em) 1fr 2.6em 4.4em;
+  align-items: center; gap: .5em; background: none; border: 0; padding: .24em .1em;
+  color: inherit; font: inherit; font-size: .84em; cursor: pointer; text-align: left;
+}
+.mrow:hover { background: var(--raised); }
+.mrow.in { box-shadow: inset 2px 0 0 var(--line-loud); }
+.mrow .nm { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow.in .nm { color: var(--fg); }
+.spark { display: flex; align-items: flex-end; gap: 1px; height: 1.6em; }
+.spark i { flex: 1; background: var(--dim); min-height: 1px; display: block; }
+.spark i.last { background: var(--fg); }
+.spark i.none { background: var(--ghost); height: 1px; }
+.mrow .pv { font-family: var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.mrow .tag { font: 400 .82em/1 var(--mono); color: var(--faint); text-align: right; white-space: nowrap; }
+.meta-foot {
+  margin-top: auto; font: 400 .72em/1.5 var(--mono); color: var(--ghost); letter-spacing: .04em;
+}
+
+/* --------------------------------------------------------- hero context */
+
+.hero-ctx { display: flex; flex-direction: column; gap: .1em; height: 100%; }
+.hc-top { display: flex; align-items: flex-start; gap: .7em; margin-bottom: .5em; }
+.hc-name { font: 500 1.3em/1 var(--sans); letter-spacing: -.01em; }
+.hc-sub { font: 400 .76em/1 var(--mono); color: var(--faint); letter-spacing: .05em; margin-top: .4em; }
+.hc-back {
+  margin-left: auto; font: 400 .74em/1 var(--mono); color: var(--faint);
+  background: none; border: 1px solid var(--line); padding: .45em .6em; cursor: pointer;
+}
+.hc-back:hover { color: var(--fg); border-color: var(--line-loud); }
+.metric {
+  display: grid; grid-template-columns: 3.6em 1fr 3.2em; align-items: center;
+  gap: .55em; font-size: .82em; margin-top: .38em;
+}
+.metric .k { font-family: var(--mono); color: var(--faint); letter-spacing: .05em; }
+.metric .t { position: relative; height: .6em; background: var(--raised); }
+.metric .f { position: absolute; inset: 0 auto 0 0; background: var(--fg); }
+.metric .f.thin { background: repeating-linear-gradient(45deg, var(--dim) 0 2px, transparent 2px 4px); }
+.metric .ci {
+  position: absolute; top: -.14em; bottom: -.14em;
+  border-left: 1px solid var(--fg); border-right: 1px solid var(--fg);
+  background: rgba(255,255,255,.10);
+}
+.metric .n { font-family: var(--mono); text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.hc-div { border-top: 1px solid var(--line); margin-top: .7em; padding-top: .55em; }
+.hc-lbl { font: 500 .72em/1 var(--mono); letter-spacing: .14em; color: var(--faint); text-transform: uppercase; }
+.hc-scale { font: 400 .76em/1 var(--mono); color: var(--dim); margin-top: .5em; letter-spacing: .04em; }
+.hc-rating {
+  margin-top: auto; display: flex; align-items: baseline; gap: .6em;
+  background: none; border: 1px solid var(--line); padding: .55em .7em;
+  color: var(--faint); font: 400 .78em/1 var(--mono); letter-spacing: .06em;
+  cursor: pointer; text-align: left;
+}
+.hc-rating:hover { border-color: var(--line-loud); }
+.hc-rating b { color: var(--fg); font-weight: 500; font-size: 1.15em; }
+.hc-rating .n { margin-left: auto; }
+
+/* --------------------------------------------------------------- portraits */
+
+/* The only saturated colour on screen. Inactive portraits desaturate, which
+   buys hierarchy without introducing a hue.
+   
+   Positioned absolutely rather than sized at 100%: the tiles centre their
+   content with `place-items: center`, which stops a child stretching, so a
+   percentage height resolves against an auto-sized row and collapses to
+   nothing. Text survived that; an image did not. Filling the frame from the
+   frame itself is immune to however the parent aligns. */
+.portrait {
+  position: absolute; inset: 0; overflow: hidden; background: var(--raised);
+}
+.portrait.mono { position: static; width: 100%; height: 100%; }
+.portrait img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: filter .12s linear, opacity .12s linear;
+}
+.portrait.dim img { filter: saturate(.15) brightness(.72); }
+.portrait.mono {
+  display: grid; place-items: center; font: 500 .78em/1 var(--mono);
+  color: var(--dim); letter-spacing: .02em;
+}
+.portrait.mono.dim { color: var(--faint); }
+.portrait.empty { background: none; }
+
+/* Tiles become frames for the image rather than boxes with a letter in. */
+.tile, .srow .tl, .ban { padding: 0; overflow: hidden; position: relative; }
+.ban .portrait img { filter: saturate(.1) brightness(.5); }
+.ban.filled::after { z-index: 1; }
+
+.hc-face { width: 3.2em; height: 3.2em; flex: none; border: 1px solid var(--line-loud); position: relative; }
+
+@media (prefers-reduced-motion: reduce) {
+  .portrait img { transition: none; }
+}
