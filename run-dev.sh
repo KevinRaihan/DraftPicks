@@ -9,9 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
-PY="$ROOT/.venv/bin/python"
-
-if [ ! -x "$PY" ]; then
+if [ -x "$ROOT/.venv/bin/python" ]; then
+  PY="$ROOT/.venv/bin/python"
+elif [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
+  PY="$ROOT/.venv/Scripts/python.exe"
+else
   echo "No virtualenv at .venv - create one and install backend/requirements.txt" >&2
   exit 1
 fi
