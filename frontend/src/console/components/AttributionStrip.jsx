@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { signedPct } from './format'
 
 const ORDER = ['hero', 'duo', 'matchup', 'ban', 'composition', 'cross', 'side']
@@ -29,7 +30,7 @@ const ABSENT = {
  *
  * Each group is tappable and opens the evidence for its largest single term.
  */
-export default function AttributionStrip({ groups, terms, onInspect }) {
+function AttributionStrip({ groups, terms, onInspect }) {
   const ready = Boolean(groups)
 
   const largestIn = (kind) => {
@@ -69,3 +70,5 @@ export default function AttributionStrip({ groups, terms, onInspect }) {
     </div>
   )
 }
+
+export default memo(AttributionStrip)

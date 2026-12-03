@@ -164,9 +164,21 @@ def run_user_stories(api: ApiClient, role_table: Dict[str, List[str]]) -> Dict:
         _assert_no_taken_or_dups(cand_heroes, taken, f"US-02 step {step['index']}")
 
         chosen = cand_heroes[0]
+        if step["index"] in (0, 6, 12, 16):
+            step_resp = api.post("/draft/step", {**state, "limit": 200, "book_patches": 3})
+            assert step_resp["evaluation"] == ev, f"US-02 step {step['index']}: /draft/step evaluation diverged"
+            assert step_resp["suggestions"] == sug, f"US-02 step {step['index']}: /draft/step suggestions diverged"
+            if len(state["blue_picks"]) + len(state["red_picks"]) == 0:
+                assert step_resp["composition"] is None, "US-02: /draft/step returned composition with 0 picks"
+            else:
+                assert step_resp["composition"] is not None, "US-02: /draft/step missing composition with picks"
         state[f"{step['team']}_{step['kind']}s"].append(chosen)
 
     final_ev = api.post("/draft/evaluate", state)
+    final_step = api.post("/draft/step", {**state, "limit": 200, "book_patches": 3})
+    assert final_step["evaluation"] == final_ev
+    assert final_step["suggestions"] is None
+    assert final_step["composition"]["blue"]["of"] == 5 and final_step["composition"]["red"]["of"] == 5
     assert final_ev["phase"]["complete"] is True and final_ev["phase"]["index"] == 20
     assert abs(final_ev["confidence"]["half_width"] - 0.05) < 1e-9
     final_kinds = {t["kind"] for t in final_ev["terms"]}
@@ -312,6 +324,8 @@ def run_user_stories(api: ApiClient, role_table: Dict[str, List[str]]) -> Dict:
     off_seq = {"blue_picks": [blue_three[0], blue_three[1]], "red_picks": [], "blue_bans": [], "red_bans": []}
     ev_off = api.post("/draft/evaluate", off_seq)
     assert ev_off["phase"]["index"] is None and "error" in ev_off["phase"]
+    step_off = api.post("/draft/step", off_seq)
+    assert step_off["evaluation"] == ev_off and step_off["suggestions"] is None
     api.post("/draft/paths?depth=3", off_seq, expect=400)
     ev_reset = api.post("/draft/evaluate", empty)
     assert ev_reset["phase"]["index"] == 0 and ev_reset["phase"]["phase"] == "ban_1"

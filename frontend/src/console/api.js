@@ -24,17 +24,29 @@ async function request(path, options) {
     }
     return { data: await response.json(), error: null }
   } catch (cause) {
+    if (cause?.name === 'AbortError') return { data: null, error: null, aborted: true }
     return { data: null, error: cause.message ?? 'Network error' }
   }
 }
 
-const post = (path, body) =>
-  request(path, { method: 'POST', body: JSON.stringify(body) })
+const post = (path, body, options) =>
+  request(path, { method: 'POST', body: JSON.stringify(body), ...options })
 
 export const evaluateDraft = (state) => post('/draft/evaluate', state)
 
 export const suggestPicks = (state, team, kind, limit = 60, bookPatches = 3) =>
   post('/draft/suggest', { ...state, team, kind, limit, book_patches: bookPatches })
+
+export const stepDraft = (
+  state,
+  bookPatches = 3,
+  { limit = 200, compositionPatches = 8, signal } = {},
+) =>
+  post(
+    '/draft/step',
+    { ...state, limit, book_patches: bookPatches, composition_patches: compositionPatches },
+    { signal },
+  )
 
 export const fetchEvidence = (ref) => post('/evidence', ref)
 
@@ -42,15 +54,15 @@ export const fetchSpec = () => request('/spec')
 
 export const fetchMeta = (patches = 8) => request(`/meta?patches=${patches}`)
 
-export const fetchTrend = (heroes, patches = 8) =>
-  request(`/meta/trend?heroes=${encodeURIComponent(heroes.join(','))}&patches=${patches}`)
+export const fetchTrend = (heroes, patches = 8, { signal } = {}) =>
+  request(`/meta/trend?heroes=${encodeURIComponent(heroes.join(','))}&patches=${patches}`, { signal })
 
 export const fetchChanges = (patches = 8) => request(`/meta/changes?patches=${patches}`)
 
 export const fetchHeroes = () => request('/heroes')
 
-export const fetchPaths = (state, depth = 3, bookPatches = 3) =>
-  post(`/draft/paths?depth=${depth}&book_patches=${bookPatches}`, state)
+export const fetchPaths = (state, depth = 3, bookPatches = 3, { signal } = {}) =>
+  post(`/draft/paths?depth=${depth}&book_patches=${bookPatches}`, state, { signal })
 
 export const fetchComposition = (state, patches = 8) =>
   post(`/composition?patches=${patches}`, state)

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import HeroPortrait from './HeroPortrait'
 
 /*
@@ -8,7 +9,7 @@ import HeroPortrait from './HeroPortrait'
  * belongs to is the identifier doing a job. The same block marks the acting
  * side in the suggestion header, so "whose turn" is one shape everywhere.
  */
-export default function TeamRail({
+function TeamRail({
   team, picks, bans, picksPerTeam, bansPerTeam, phase, compact, onRemove, onHero,
 }) {
   const isTurn = (kind) => phase?.team === team && phase?.kind === kind
@@ -68,3 +69,5 @@ export default function TeamRail({
     </div>
   )
 }
+
+export default memo(TeamRail)

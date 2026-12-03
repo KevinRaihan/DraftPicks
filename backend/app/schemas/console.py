@@ -24,6 +24,12 @@ class SuggestRequest(DraftState):
     book_patches: int = Field(default=3, ge=1, le=40)
 
 
+class StepRequest(DraftState):
+    limit: int = Field(default=200, ge=1, le=200)
+    book_patches: int = Field(default=3, ge=1, le=40)
+    composition_patches: int = Field(default=8, ge=2, le=40)
+
+
 class EvidenceRequest(BaseModel):
     kind: str = Field(pattern="^(hero|duo|matchup|ban)$")
     a: str

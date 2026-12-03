@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { pct, signedPct } from './format'
 
 /*
@@ -15,7 +16,7 @@ import { pct, signedPct } from './format'
  * early and late game come from win rate conditioned on game duration, which
  * 99.5% of games record.
  */
-export default function CompositionPanel({
+function CompositionPanel({
   groups, composition, onInspect, terms, loading, picks,
 }) {
   const heroPoints = groups?.hero?.delta_wp ?? null
@@ -168,3 +169,5 @@ function Diverging({ label, unit, blue, red, format, scale = 1, note, onInspect 
     </div>
   )
 }
+
+export default memo(CompositionPanel)

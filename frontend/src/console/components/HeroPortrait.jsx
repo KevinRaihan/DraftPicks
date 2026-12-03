@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { monogram } from './format'
 import { hasPortrait, loadPortraitIndex, safeName } from './portraits'
 
@@ -16,7 +16,7 @@ import { hasPortrait, loadPortraitIndex, safeName } from './portraits'
  * that looks like a portrait is a placeholder you stop noticing.
  * backend/scripts/check_hero_images.py is what notices.
  */
-export default function HeroPortrait({ hero, active = true, className = '' }) {
+function HeroPortrait({ hero, active = true, className = '' }) {
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(hasPortrait(hero) !== null)
 
@@ -59,3 +59,5 @@ export default function HeroPortrait({ hero, active = true, className = '' }) {
     </span>
   )
 }
+
+export default memo(HeroPortrait)

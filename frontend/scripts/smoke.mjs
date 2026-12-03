@@ -27,6 +27,23 @@ const responses = {
     suggestions: [{ hero: 'Zhuxin', after: 0.55, delta: 0.02, n: 3693, reliable: true },
                   { hero: 'Marcel', after: 0.54, delta: 0.01, n: 615, reliable: true }],
   },
+  '/draft/step': {
+    evaluation: {
+      win_probability: 0.5492, rating: 41.1,
+      groups: { hero: { points: 2.9, delta_wp: 0.0034 }, ban: { points: 32.8, delta_wp: 0.0392 } },
+      terms: [{ kind: 'hero', team: 'blue', label: 'Zhuxin', points: 15.7, delta_wp: 0.019, n: 3693, ref: { kind: 'hero', a: 'Zhuxin' } }],
+      confidence: { revealed: 0, half_width: 0.1 },
+      window: { games: 29714, patches: 91, patch_from: '1.5.08', patch_to: '2.1.95a' },
+      phase: { index: 0, team: 'blue', kind: 'ban', phase: 'ban_1', total: 20, complete: false },
+    },
+    suggestions: {
+      source: 'book',
+      suggestions: [{ hero: 'Zhuxin', after: 0.55, delta: 0.02, n: 3693, reliable: true },
+                    { hero: 'Marcel', after: 0.54, delta: 0.01, n: 615, reliable: true }],
+      signals: null,
+    },
+    composition: null,
+  },
   '/draft/paths': {
     depth: 3, start_index: 0,
     roots: [{ hero: 'Hanabi', team: 'blue', kind: 'ban', win_probability: 0.61,
@@ -88,7 +105,7 @@ const bookListHtml = renderToString(createElement(SuggestionList, {
 }))
 
 const checks = [
-  ['shell present', html.includes('class="shell"')],
+  ['shell present', /class="shell\b/.test(html)],
   ['blue rail', html.includes('rail blue')],
   ['red rail', html.includes('rail red')],
   ['suggestion header', html.includes('Confirm') || html.includes('Select a hero')],

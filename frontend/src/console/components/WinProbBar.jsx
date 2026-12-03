@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { pct } from './format'
 
 /*
@@ -11,7 +12,7 @@ import { pct } from './format'
  * Blue and red appear only as end-caps labelling the ends of the track. The
  * track itself is never filled or gradiented.
  */
-export default function WinProbBar({ probability, confidence }) {
+function WinProbBar({ probability, confidence }) {
   const ready = probability != null
   const half = confidence?.half_width ?? 0.1
   const prob = ready ? probability : 0.5
@@ -50,3 +51,5 @@ export default function WinProbBar({ probability, confidence }) {
     </div>
   )
 }
+
+export default memo(WinProbBar)

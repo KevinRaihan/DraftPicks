@@ -13,7 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.schemas.console import DraftState, EvidenceRequest, SuggestRequest
+from app.schemas.console import DraftState, EvidenceRequest, StepRequest, SuggestRequest
 from app.services.draft_spec import get_spec
 from app.services.meta_service import get_meta_service
 from app.services.rating_service import get_rating_service
@@ -60,15 +60,19 @@ def _phase(state: DraftState) -> dict:
         return {"index": None, "team": None, "kind": None, "error": str(exc)}
 
 
-@router.post("/draft/evaluate")
-def evaluate(state: DraftState):
-    """Win probability, its decomposition, and whose turn it is."""
+def _evaluate_state(state: DraftState) -> dict:
     service = _engine()
     result = service.evaluate(
         state.blue_picks, state.red_picks, state.blue_bans, state.red_bans
     )
     result["phase"] = _phase(state)
     return result
+
+
+@router.post("/draft/evaluate")
+def evaluate(state: DraftState):
+    """Win probability, its decomposition, and whose turn it is."""
+    return _evaluate_state(state)
 
 
 BOOK_PHASE = "ban_1"
@@ -168,38 +172,44 @@ def book_signals(patches: int = Query(default=8, ge=1, le=40)):
     return get_meta_service().ban_signals(patches)
 
 
-@router.post("/draft/suggest")
-def suggest(request: SuggestRequest):
-    """Legal heroes ranked by the win probability that follows from taking one."""
+def _suggest_for(
+    state: DraftState,
+    team: str,
+    kind: str,
+    limit: int,
+    book_patches: int,
+    phase_name: Optional[str] = None,
+) -> dict:
     service = _engine()
     book_order, threat_order = {}, {}
-    phase = None
-    if request.kind == "ban":
-        phase = _phase_at(request)
+    phase = phase_name
+    if kind == "ban":
+        if phase is None:
+            phase = _phase_at(state)
         if phase == BOOK_PHASE:
-            book_order = _book_for(request, request.book_patches)
+            book_order = _book_for(state, book_patches)
         elif phase == THREAT_PHASE:
-            threat_order = _threat_for(request, request.team, request.book_patches)
+            threat_order = _threat_for(state, team, book_patches)
     rates = (
-        get_meta_service().role_rates(request.book_patches)
-        if request.kind == "pick" else None
+        get_meta_service().role_rates(book_patches)
+        if kind == "pick" else None
     )
     out = service.suggest(
-        request.blue_picks, request.red_picks, request.blue_bans, request.red_bans,
-        team=request.team, kind=request.kind, limit=request.limit,
+        state.blue_picks, state.red_picks, state.blue_bans, state.red_bans,
+        team=team, kind=kind, limit=limit,
         book=book_order or None, threat=threat_order or None,
         role_rates=rates or None,
     )
-    if request.kind == "ban" and phase == BOOK_PHASE:
+    if kind == "ban" and phase == BOOK_PHASE:
         from pipeline.meta import signaled_threats
 
-        sig_payload = get_meta_service().ban_signals(request.book_patches)
+        sig_payload = get_meta_service().ban_signals(book_patches)
         taken = (
-            set(request.blue_picks) | set(request.red_picks)
-            | set(request.blue_bans) | set(request.red_bans)
+            set(state.blue_picks) | set(state.red_picks)
+            | set(state.blue_bans) | set(state.red_bans)
         )
         available = {h for h in service.engine.heroes_ if h not in taken}
-        opp_bans = request.red_bans if request.team == "blue" else request.blue_bans
+        opp_bans = state.red_bans if team == "blue" else state.blue_bans
         opp_threats = signaled_threats(opp_bans, available, sig_payload)
         by_ban = sig_payload.get("by_ban") or {}
         enriched_rows = [
@@ -219,6 +229,49 @@ def suggest(request: SuggestRequest):
             },
         }
     return out
+
+
+@router.post("/draft/suggest")
+def suggest(request: SuggestRequest):
+    """Legal heroes ranked by the win probability that follows from taking one."""
+    return _suggest_for(
+        request,
+        team=request.team,
+        kind=request.kind,
+        limit=request.limit,
+        book_patches=request.book_patches,
+    )
+
+
+@router.post("/draft/step")
+def step(request: StepRequest):
+    """Evaluation, next-turn suggestions, and lineup composition in one round-trip."""
+    evaluation = _evaluate_state(request)
+    phase = evaluation.get("phase") or {}
+    suggestions = (
+        _suggest_for(
+            request,
+            team=phase["team"],
+            kind=phase["kind"],
+            limit=request.limit,
+            book_patches=request.book_patches,
+            phase_name=phase.get("phase"),
+        )
+        if phase.get("team") and phase.get("kind")
+        else None
+    )
+    comp = (
+        get_meta_service().composition(
+            request.blue_picks, request.red_picks, request.composition_patches
+        )
+        if request.blue_picks or request.red_picks
+        else None
+    )
+    return {
+        "evaluation": evaluation,
+        "suggestions": suggestions,
+        "composition": comp,
+    }
 
 
 @router.post("/draft/paths")

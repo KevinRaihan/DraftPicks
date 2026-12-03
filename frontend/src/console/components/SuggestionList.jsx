@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { count, pct, roleLabel, signedPct } from './format'
 import HeroPortrait from './HeroPortrait'
 
@@ -12,7 +12,7 @@ const ROLE_FILTERS = [
   { key: 'roam', label: 'Roam' },
 ]
 
-export default function SuggestionList({
+function SuggestionList({
   suggestions, phase, roles, selected, onSelect, onCommit, onInspect, loading,
   source = 'model', bookPatches = 3, onBookPatches, signals = null,
   expanded = false, onToggleExpand,
@@ -373,3 +373,5 @@ export default function SuggestionList({
     </div>
   )
 }
+
+export default memo(SuggestionList)

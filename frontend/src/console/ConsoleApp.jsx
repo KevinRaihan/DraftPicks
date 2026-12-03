@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import './tokens.css'
 import './console.css'
 import {
-  evaluateDraft, fetchChanges, fetchComposition, fetchMeta, fetchPaths,
-  fetchSpec, fetchTempo, fetchTrend, suggestPicks,
+  fetchChanges, fetchMeta, fetchPaths,
+  fetchSpec, fetchTempo, fetchTrend, stepDraft,
 } from './api'
 import { useDraft } from './state/useDraft'
 import TeamRail from './components/TeamRail'
@@ -29,12 +29,14 @@ export default function ConsoleApp({ roles = {} }) {
   const [mode, setMode] = useState('exec')
   const [expanded, setExpanded] = useState(false)
   const [spec, setSpec] = useState(null)
-  const [evaluation, setEvaluation] = useState(null)
-  // The answer records which request it belongs to, so "still loading" is a
-  // comparison rather than a flag someone has to remember to set and clear.
-  // Setting a loading flag synchronously inside the effect is what this
-  // replaces - see the effect below.
-  const [answer, setAnswer] = useState({ for: null, rows: [], source: 'model', signals: null })
+  const [stepState, setStepState] = useState({
+    for: null,
+    evaluation: null,
+    rows: [],
+    source: 'model',
+    signals: null,
+    composition: null,
+  })
   // Which patch window the opening book is drawn from. Three patches is the
   // current meta, twenty is the season, and they disagree about most of the
   // list - so it is the owner's choice, not a constant.
@@ -50,9 +52,11 @@ export default function ConsoleApp({ roles = {} }) {
   const requestKey = useMemo(
     () => JSON.stringify([state, bookPatches]), [state, bookPatches],
   )
-  const loading = answer.for !== requestKey
-  const suggestions = answer.rows
-  const suggestionSource = answer.source
+  const evaluation = stepState.evaluation
+  const composition = stepState.composition
+  const loading = stepState.for !== requestKey
+  const suggestions = stepState.rows
+  const suggestionSource = stepState.source
 
   // The tree is only searched when expert mode is actually showing it, and
   // only when the draft is in a position the sequence can reach.
@@ -61,7 +65,6 @@ export default function ConsoleApp({ roles = {} }) {
     && !evaluation?.phase?.complete
   const paths = treeActive && pathsState.for === requestKey ? pathsState.data : null
   const pathsLoading = treeActive && pathsState.for !== requestKey
-  const [composition, setComposition] = useState(null)
   const [meta, setMeta] = useState(null)
   const [trend, setTrend] = useState(null)
   const [changes, setChanges] = useState(null)
@@ -79,79 +82,77 @@ export default function ConsoleApp({ roles = {} }) {
     fetchTempo(8).then(({ data }) => setTempo(data))
   }, [])
 
-  // Evaluation and suggestions are refetched together on every state change.
-  // Superseded responses are discarded by generation rather than by comparing
-  // payloads: a fast reply to an old draft must never overwrite a slow reply
-  // to the current one.
   useEffect(() => {
-    let live = true
-
-    evaluateDraft(state).then(({ data, error: cause }) => {
-      if (!live) return
-      if (cause) {
-        setError(cause)
-        setAnswer({ for: requestKey, rows: [], source: 'model', signals: null })
+    const controller = new AbortController()
+    stepDraft(state, bookPatches, { signal: controller.signal }).then(({ data, error: cause, aborted }) => {
+      if (aborted || controller.signal.aborted) return
+      if (cause || !data) {
+        setError(cause ?? 'Empty response')
+        setStepState((prev) => ({
+          ...prev,
+          for: requestKey,
+          rows: [],
+          source: 'model',
+          signals: null,
+        }))
         return
       }
       setError(null)
-      setEvaluation(data)
-
-      const phase = data.phase
-      if (!phase?.team) {
-        setAnswer({ for: requestKey, rows: [], source: 'model', signals: null })
-        return
-      }
-      suggestPicks(state, phase.team, phase.kind, 200, bookPatches).then((result) => {
-        if (!live) return
-        setAnswer({
-          for: requestKey,
-          rows: result.data?.suggestions ?? [],
-          source: result.data?.source ?? 'model',
-          signals: result.data?.signals ?? null,
-        })
+      setStepState({
+        for: requestKey,
+        evaluation: data.evaluation,
+        rows: data.suggestions?.suggestions ?? [],
+        source: data.suggestions?.source ?? 'model',
+        signals: data.suggestions?.signals ?? null,
+        composition: data.composition ?? null,
       })
     })
-
-    fetchComposition(state).then(({ data }) => { if (live) setComposition(data) })
-
-    return () => { live = false }
+    return () => controller.abort()
   }, [state, bookPatches, requestKey])
 
   // The tree is only searched when expert mode is actually showing it.
   useEffect(() => {
     if (!treeActive) return undefined
-    let live = true
-    fetchPaths(state, 3, bookPatches).then(({ data }) => {
-      if (!live) return
+    const controller = new AbortController()
+    fetchPaths(state, 3, bookPatches, { signal: controller.signal }).then(({ data, aborted }) => {
+      if (aborted || controller.signal.aborted) return
       setPathsState({ for: requestKey, data })
     })
-    return () => { live = false }
+    return () => controller.abort()
   }, [state, bookPatches, requestKey, treeActive])
 
-  // Sparklines only for what is on screen: the drafted heroes plus the most
-  // present few, which is what MetaPanel renders.
+  const drafted = useMemo(
+    () => [...state.blue_picks, ...state.red_picks],
+    [state.blue_picks, state.red_picks],
+  )
+
+  // Sparklines only for what is on screen in expert mode: the drafted heroes
+  // plus the most present few, which is what MetaPanel renders.
   const trendKeys = useMemo(() => {
-    if (!meta?.heroes?.length) return []
-    const drafted = [...state.blue_picks, ...state.red_picks]
+    if (mode !== 'expert' || !meta?.heroes?.length) return []
     const top = meta.heroes.slice(0, 7).map((h) => h.hero)
     return Array.from(new Set([...drafted, ...top])).slice(0, 12)
-  }, [meta, state.blue_picks, state.red_picks])
+  }, [mode, meta, drafted])
 
   useEffect(() => {
     if (trendKeys.length === 0) return undefined
-    let live = true
-    fetchTrend(trendKeys, 8).then(({ data }) => { if (live) setTrend(data) })
-    return () => { live = false }
+    const controller = new AbortController()
+    fetchTrend(trendKeys, 8, { signal: controller.signal }).then(({ data, aborted }) => {
+      if (!aborted && !controller.signal.aborted) setTrend(data)
+    })
+    return () => controller.abort()
   }, [trendKeys])
 
   const phase = evaluation?.phase
+  const phaseTeam = phase?.team
+  const phaseKind = phase?.kind
   const picksPerTeam = spec?.picks_per_team ?? 5
   const bansPerTeam = spec?.bans_per_team ?? 5
 
   const commit = useCallback((hero) => {
-    if (!phase?.team || !phase?.kind) return
-    place(phase.team, phase.kind, hero)
-  }, [phase, place])
+    if (!phaseTeam || !phaseKind) return
+    place(phaseTeam, phaseKind, hero)
+  }, [phaseTeam, phaseKind, place])
 
   // `inline` carries a term's own breakdown for kinds the evidence endpoint
   // cannot serve. Composition belongs to a lineup rather than to a hero, so
@@ -165,6 +166,8 @@ export default function ConsoleApp({ roles = {} }) {
   // Tapping a hero anywhere in expert mode repaints the context pane in
   // place. It never opens anything, and never resizes a panel.
   const focus = useCallback((hero) => setFocused(hero), [])
+  const toggleExpand = useCallback(() => setExpanded((v) => !v), [])
+  const closeInspect = useCallback(() => setInspecting(null), [])
 
   const windowLabel = useMemo(() => {
     const w = evaluation?.window
@@ -256,7 +259,7 @@ export default function ConsoleApp({ roles = {} }) {
               tempo={tempo}
               focused={focused}
               onFocus={focus}
-              drafted={[...state.blue_picks, ...state.red_picks]}
+              drafted={drafted}
             />
           )}
 
@@ -276,7 +279,7 @@ export default function ConsoleApp({ roles = {} }) {
         <SuggestionList
           key={phase?.index ?? 'none'}
           suggestions={suggestions}
-          signals={answer.signals}
+          signals={stepState.signals}
           phase={phase}
           roles={roles}
           selected={pending}
@@ -288,7 +291,7 @@ export default function ConsoleApp({ roles = {} }) {
           onBookPatches={setBookPatches}
           source={suggestionSource}
           expanded={expanded}
-          onToggleExpand={() => setExpanded((v) => !v)}
+          onToggleExpand={toggleExpand}
         />
       </div>
 
@@ -297,7 +300,7 @@ export default function ConsoleApp({ roles = {} }) {
           reference={inspecting.reference}
           title={inspecting.title}
           inline={inspecting.inline}
-          onClose={() => setInspecting(null)}
+          onClose={closeInspect}
         />
       )}
     </div>
