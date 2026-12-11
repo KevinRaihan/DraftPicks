@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import './tokens.css'
 import './console.css'
 import {
-  fetchChanges, fetchMeta, fetchPaths,
-  fetchSpec, fetchTempo, fetchTrend, stepDraft,
+  fetchChanges, fetchMeta, fetchPaths, fetchPlayerHeroPool,
+  fetchSpec, fetchTeamHeroPools, fetchTempo, fetchTrend, fetchVodCatalog, stepDraft,
 } from './api'
 import { useDraft } from './state/useDraft'
 import TeamRail from './components/TeamRail'
@@ -16,6 +16,7 @@ import SequenceTree from './components/SequenceTree'
 import PathComparison from './components/PathComparison'
 import MetaPanel from './components/MetaPanel'
 import HeroContext from './components/HeroContext'
+import HeroPoolPanel from './components/HeroPoolPanel'
 import { count } from './components/format'
 
 /*
@@ -69,6 +70,18 @@ export default function ConsoleApp({ roles = {} }) {
   const [trend, setTrend] = useState(null)
   const [changes, setChanges] = useState(null)
   const [tempo, setTempo] = useState(null)
+  const [vodCatalog, setVodCatalog] = useState(null)
+  const [sideTeams, setSideTeams] = useState({ blue: '', red: '' })
+  const [poolState, setPoolState] = useState({
+    open: false,
+    side: null,
+    team: '',
+    player: '',
+    teamData: null,
+    playerData: null,
+    loading: false,
+    error: null,
+  })
 
   useEffect(() => {
     fetchSpec().then(({ data, error: cause }) => {
@@ -80,7 +93,49 @@ export default function ConsoleApp({ roles = {} }) {
     fetchMeta(8).then(({ data }) => setMeta(data))
     fetchChanges(8).then(({ data }) => setChanges(data))
     fetchTempo(8).then(({ data }) => setTempo(data))
+    fetchVodCatalog(3).then(({ data }) => setVodCatalog(data))
   }, [])
+
+  // Fetch team roster pools when a team is selected for the Hero Pool panel.
+  useEffect(() => {
+    if (!poolState.open || !poolState.team) return undefined
+    const controller = new AbortController()
+    fetchTeamHeroPools(poolState.team, { signal: controller.signal }).then(({ data, error: cause, aborted }) => {
+      if (aborted || controller.signal.aborted) return
+      setPoolState((prev) => {
+        if (prev.team !== poolState.team) return prev
+        const firstPlayer = data?.players?.[0]?.player ?? ''
+        const nextPlayer = prev.player || firstPlayer
+        const matchedPool = data?.players?.find(
+          (p) => p.player.toLowerCase() === nextPlayer.toLowerCase(),
+        ) ?? null
+        return {
+          ...prev,
+          teamData: data,
+          player: nextPlayer,
+          playerData: matchedPool ?? prev.playerData,
+          loading: false,
+          error: cause,
+        }
+      })
+    })
+    return () => controller.abort()
+  }, [poolState.open, poolState.team])
+
+  // Fetch an individual player's hero pool whenever a player IGN is active.
+  useEffect(() => {
+    if (!poolState.open || !poolState.player) return undefined
+    const controller = new AbortController()
+    fetchPlayerHeroPool(poolState.player, { signal: controller.signal }).then(({ data, error: cause, aborted }) => {
+      if (aborted || controller.signal.aborted) return
+      setPoolState((prev) => (
+        prev.player === poolState.player
+          ? { ...prev, playerData: data, loading: false, error: cause }
+          : prev
+      ))
+    })
+    return () => controller.abort()
+  }, [poolState.open, poolState.player])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -169,6 +224,70 @@ export default function ConsoleApp({ roles = {} }) {
   const toggleExpand = useCallback(() => setExpanded((v) => !v), [])
   const closeInspect = useCallback(() => setInspecting(null), [])
 
+  const pickSideTeam = useCallback((side, teamName) => {
+    setSideTeams((prev) => ({ ...prev, [side]: teamName }))
+    if (teamName) {
+      setPoolState({
+        open: true,
+        side,
+        team: teamName,
+        player: '',
+        teamData: null,
+        playerData: null,
+        loading: true,
+        error: null,
+      })
+    } else {
+      setPoolState((prev) => (
+        prev.side === side
+          ? { ...prev, team: '', teamData: null, loading: false }
+          : prev
+      ))
+    }
+  }, [])
+
+  const openTeamPool = useCallback((side, teamName) => {
+    setPoolState((prev) => ({
+      ...prev,
+      open: true,
+      side,
+      team: teamName,
+      player: prev.team === teamName ? prev.player : '',
+      teamData: prev.team === teamName ? prev.teamData : null,
+      playerData: prev.team === teamName ? prev.playerData : null,
+      loading: prev.team !== teamName,
+      error: null,
+    }))
+  }, [])
+
+  const openPoolModal = useCallback(() => {
+    const activeTeam = sideTeams.blue || sideTeams.red || ''
+    const activeSide = sideTeams.blue ? 'blue' : (sideTeams.red ? 'red' : null)
+    setPoolState((prev) => ({
+      ...prev,
+      open: true,
+      side: prev.side ?? activeSide,
+      team: prev.team || activeTeam,
+      loading: Boolean((prev.team || activeTeam) && !prev.teamData),
+      error: null,
+    }))
+  }, [sideTeams.blue, sideTeams.red])
+
+  const selectPoolPlayer = useCallback((playerName) => {
+    setPoolState((prev) => ({
+      ...prev,
+      open: true,
+      player: playerName,
+      playerData: null,
+      loading: true,
+      error: null,
+    }))
+  }, [])
+
+  const closePool = useCallback(() => {
+    setPoolState((prev) => ({ ...prev, open: false }))
+  }, [])
+
   const windowLabel = useMemo(() => {
     const w = evaluation?.window
     if (!w) return null
@@ -187,6 +306,14 @@ export default function ConsoleApp({ roles = {} }) {
               Expert
             </button>
           </div>
+          <button
+            type="button"
+            className="pools-btn"
+            aria-pressed={poolState.open}
+            onClick={openPoolModal}
+          >
+            Hero Pools
+          </button>
           <div className="ctx">
             {phase?.phase && <span>PHASE <b>{phase.phase}</b></span>}
             {phase?.index != null && spec && (
@@ -225,6 +352,10 @@ export default function ConsoleApp({ roles = {} }) {
             compact={mode === 'expert'}
             onRemove={removeAt}
             onHero={heroRef}
+            selectedTeam={sideTeams.blue}
+            vodTeams={vodCatalog?.teams ?? []}
+            onPickTeam={pickSideTeam}
+            onOpenPool={openTeamPool}
           />
 
           {mode === 'exec' ? (
@@ -273,6 +404,10 @@ export default function ConsoleApp({ roles = {} }) {
             compact={mode === 'expert'}
             onRemove={removeAt}
             onHero={heroRef}
+            selectedTeam={sideTeams.red}
+            vodTeams={vodCatalog?.teams ?? []}
+            onPickTeam={pickSideTeam}
+            onOpenPool={openTeamPool}
           />
         </div>
 
@@ -301,6 +436,23 @@ export default function ConsoleApp({ roles = {} }) {
           title={inspecting.title}
           inline={inspecting.inline}
           onClose={closeInspect}
+        />
+      )}
+
+      {poolState.open && (
+        <HeroPoolPanel
+          catalog={vodCatalog}
+          side={poolState.side}
+          selectedTeam={poolState.team}
+          teamData={poolState.teamData}
+          selectedPlayer={poolState.player}
+          playerData={poolState.playerData}
+          loading={poolState.loading}
+          error={poolState.error}
+          onSelectTeam={pickSideTeam}
+          onSelectPlayer={selectPoolPlayer}
+          onHero={(hero) => { closePool(); heroRef(hero) }}
+          onClose={closePool}
         />
       )}
     </div>

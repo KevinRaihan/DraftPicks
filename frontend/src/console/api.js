@@ -70,3 +70,12 @@ export const fetchComposition = (state, patches = 8) =>
 export const fetchTempo = (patches = 8) => request(`/meta/tempo?patches=${patches}`)
 
 export const fetchBook = (patches = 3) => request(`/book?patches=${patches}`)
+
+export const fetchVodCatalog = (minTeamGames = 1) =>
+  request(`/vod/catalog?min_team_games=${minTeamGames}`)
+
+export const fetchPlayerHeroPool = (player, { signal } = {}) =>
+  request(`/vod/players/${encodeURIComponent(player)}/hero-pool`, { signal })
+
+export const fetchTeamHeroPools = (team, { signal } = {}) =>
+  request(`/vod/teams/${encodeURIComponent(team)}/hero-pools`, { signal })

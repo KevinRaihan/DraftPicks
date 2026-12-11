@@ -70,6 +70,13 @@ const responses = {
                long_n: 158, scaling: -0.235, reliable: true }],
     games: 3794, short_max: 798, long_min: 1128,
   },
+  '/vod/catalog': {
+    available: true,
+    matches: 12,
+    teams: [{ team: 'Solar Wolves', games: 6, roster: [{ player: 'Zelmar', games: 6 }] }],
+    players: [{ player: 'Zelmar', team: 'Solar Wolves', games: 6 }],
+    message: null,
+  },
 }
 
 globalThis.fetch = async (url) => {
@@ -81,7 +88,72 @@ globalThis.fetch = async (url) => {
 
 const { default: ConsoleApp } = await import('../src/console/ConsoleApp.jsx')
 const { default: SuggestionList } = await import('../src/console/components/SuggestionList.jsx')
+const { default: HeroPoolPanel } = await import('../src/console/components/HeroPoolPanel.jsx')
 const html = renderToString(createElement(ConsoleApp, { roles: { Zhuxin: 'mid_lane' } }))
+const poolPopulatedHtml = renderToString(createElement(HeroPoolPanel, {
+  catalog: responses['/vod/catalog'],
+  side: 'blue',
+  selectedTeam: 'Solar Wolves',
+  teamData: {
+    available: true,
+    has_data: true,
+    team: 'Solar Wolves',
+    sample_size: 6,
+    players: [{ player: 'Zelmar', sample_size: 6, team_games: 6 }],
+  },
+  selectedPlayer: 'Zelmar',
+  playerData: {
+    available: true,
+    has_data: true,
+    player: 'Zelmar',
+    team: 'Solar Wolves',
+    sample_size: 6,
+    wins: 4,
+    win_games: 6,
+    heroes: [
+      {
+        hero: 'Zhuxin',
+        games: 4,
+        wins: 3,
+        win_games: 4,
+        win_rate: 0.75,
+        kills: 5.5,
+        deaths: 1.5,
+        assists: 7.0,
+        kda_ratio: 8.33,
+        kda_games: 4,
+        last_seen: '2025-10-12 18:00',
+      },
+    ],
+  },
+  loading: false,
+  error: null,
+  onSelectTeam: () => {},
+  onSelectPlayer: () => {},
+  onHero: () => {},
+  onClose: () => {},
+}))
+const poolEmptyHtml = renderToString(createElement(HeroPoolPanel, {
+  catalog: { available: true, matches: 12, teams: [], players: [], message: null },
+  side: 'red',
+  selectedTeam: '',
+  teamData: null,
+  selectedPlayer: 'GhostPlayer',
+  playerData: {
+    available: true,
+    has_data: false,
+    player: 'GhostPlayer',
+    sample_size: 0,
+    heroes: [],
+    message: "No VOD games recorded for 'GhostPlayer'.",
+  },
+  loading: false,
+  error: null,
+  onSelectTeam: () => {},
+  onSelectPlayer: () => {},
+  onHero: () => {},
+  onClose: () => {},
+}))
 const roleListHtml = renderToString(createElement(SuggestionList, {
   suggestions: [
     { hero: 'Angela', role: 'roam', role_pick_rate: 0.25, delta: 0.01, n: 100, reliable: true },
@@ -116,8 +188,11 @@ const checks = [
   ['liquipedia attribution', html.includes('Liquipedia') && html.includes('CC-BY-SA')],
   ['pick sort toggle present', roleListHtml.includes('Picked ↓') && roleListHtml.includes('Δ wp')],
   ['window label outside ban_1', roleListHtml.includes('>window<') && bookListHtml.includes('>book<')],
-  ['no raw undefined', !html.includes('undefined') && !roleListHtml.includes('undefined')],
-  ['no NaN', !html.includes('NaN') && !roleListHtml.includes('NaN')],
+  ['hero pools button in header', html.includes('Hero Pools') && html.includes('blue VOD team') && html.includes('red VOD team')],
+  ['hero pool populated renders stats', poolPopulatedHtml.includes('Zelmar') && poolPopulatedHtml.includes('n=6 games') && poolPopulatedHtml.includes('Zhuxin') && poolPopulatedHtml.includes('8.33')],
+  ['hero pool empty state explicit', poolEmptyHtml.includes('No VOD games recorded') && poolEmptyHtml.includes('sample size: 0')],
+  ['no raw undefined', !html.includes('undefined') && !roleListHtml.includes('undefined') && !poolPopulatedHtml.includes('undefined') && !poolEmptyHtml.includes('undefined')],
+  ['no NaN', !html.includes('NaN') && !roleListHtml.includes('NaN') && !poolPopulatedHtml.includes('NaN') && !poolEmptyHtml.includes('NaN')],
 ]
 
 let failed = 0

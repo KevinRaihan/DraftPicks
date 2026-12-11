@@ -11,6 +11,7 @@ import HeroPortrait from './HeroPortrait'
  */
 function TeamRail({
   team, picks, bans, picksPerTeam, bansPerTeam, phase, compact, onRemove, onHero,
+  selectedTeam, vodTeams = [], onPickTeam, onOpenPool,
 }) {
   const isTurn = (kind) => phase?.team === team && phase?.kind === kind
 
@@ -25,6 +26,34 @@ function TeamRail({
         <span>{compact ? (team === 'blue' ? 'B' : 'R') : team.toUpperCase()}</span>
         <span>{picks.length}/{picksPerTeam}</span>
       </div>
+
+      {onPickTeam && (
+        <div className="rail-vod">
+          <select
+            className="rail-team-sel"
+            aria-label={`${team} VOD team`}
+            value={selectedTeam ?? ''}
+            onChange={(e) => onPickTeam(team, e.target.value)}
+          >
+            <option value="">{compact ? 'Team…' : 'Pick team…'}</option>
+            {vodTeams.map((t) => (
+              <option key={t.team} value={t.team}>
+                {t.team} ({t.games})
+              </option>
+            ))}
+          </select>
+          {selectedTeam && onOpenPool && (
+            <button
+              type="button"
+              className="rail-pool-btn"
+              onClick={() => onOpenPool(team, selectedTeam)}
+              title={`Show ${selectedTeam} VOD hero pools`}
+            >
+              {compact ? 'VOD' : 'Pools'}
+            </button>
+          )}
+        </div>
+      )}
 
       {pickSlots.map((hero, index) => (
         <button
