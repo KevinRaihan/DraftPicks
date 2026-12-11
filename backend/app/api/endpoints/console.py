@@ -17,6 +17,7 @@ from app.schemas.console import DraftState, EvidenceRequest, StepRequest, Sugges
 from app.services.draft_spec import get_spec
 from app.services.meta_service import get_meta_service
 from app.services.rating_service import get_rating_service
+from app.services.vod_service import get_vod_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -410,3 +411,24 @@ def spec():
             for i, (team, kind) in enumerate(definition.sequence)
         ],
     }
+
+
+@router.get("/vod/catalog")
+def vod_catalog(min_team_games: int = Query(default=1, ge=1, le=500)):
+    """Teams and players present in DraftVision's standalone vod.db (read-only)."""
+    return get_vod_service().catalog(min_team_games=min_team_games)
+
+
+@router.get("/vod/players/{player}/hero-pool")
+def vod_player_hero_pool(player: str):
+    """One player's VOD hero pool (hero, games, wins, K/D/A, last_seen, sample_size).
+
+    Returns an explicit empty state when vod.db is missing or the player has no games (ADR-0007).
+    """
+    return get_vod_service().player_hero_pool(player)
+
+
+@router.get("/vod/teams/{team}/hero-pools")
+def vod_team_hero_pools(team: str, limit_players: int = Query(default=8, ge=1, le=20)):
+    """Hero pools for players on a team in vod.db, with an explicit empty state when absent."""
+    return get_vod_service().team_hero_pools(team, limit_players=limit_players)
