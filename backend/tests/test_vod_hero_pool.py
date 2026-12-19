@@ -228,6 +228,164 @@ class TestVodHeroPool(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_old_schema_vod_db_without_v10_columns_still_works(self) -> None:
+        """T-0304: an old vod.db missing v10 postgame columns loads cleanly with explicit NULL/empty stats."""
+        vod_path = self.tmp_dir / "old_schema_vod.db"
+        _create_fake_vod_db(vod_path)  # Intentionally lacks hero_damage, damage_taken, is_mvp, final_items_json, level.
+        os.environ["VOD_DB_PATH"] = str(vod_path)
+
+        status, body = _asgi_get("/api/v2/vod/players/Zelmar/hero-pool")
+        self.assertEqual(status, 200)
+        self.assertTrue(body["available"])
+        self.assertTrue(body["has_data"])
+        self.assertIsNone(body["mvp_count"])
+        self.assertEqual(body["mvp_games"], 0)
+        heroes = {h["hero"]: h for h in body["heroes"]}
+        sb = heroes["Starblade"]
+        self.assertEqual(sb["kda_games"], 2)
+        self.assertIsNone(sb["avg_hero_damage"])
+        self.assertEqual(sb["hero_damage_games"], 0)
+        self.assertIsNone(sb["avg_damage_taken"])
+        self.assertEqual(sb["damage_taken_games"], 0)
+        self.assertIsNone(sb["mvp_count"])
+        self.assertEqual(sb["mvp_games"], 0)
+        self.assertEqual(sb["top_final_items"], [])
+        self.assertEqual(sb["items_games"], 0)
+
+    def test_v10_damage_mvp_and_final_items_aggregation(self) -> None:
+        """T-0304: non-NULL averages with counts, MVP count/games, and top-3 items (`item` only, `base_equip_id` as base name)."""
+        vod_path = self.tmp_dir / "v10_vod.db"
+        conn = sqlite3.connect(str(vod_path))
+        conn.executescript(
+            """
+            CREATE TABLE vod_matches (
+                match_id TEXT PRIMARY KEY,
+                blue_team TEXT,
+                red_team TEXT,
+                winner_side TEXT,
+                tournament TEXT,
+                match_date TEXT,
+                pg_scoreboard_state TEXT,
+                pg_damage_state TEXT,
+                pg_mvp_state TEXT
+            );
+            CREATE TABLE vod_players (
+                match_id TEXT NOT NULL,
+                side TEXT NOT NULL,
+                slot INTEGER NOT NULL,
+                ign TEXT,
+                hero TEXT,
+                PRIMARY KEY (match_id, side, slot)
+            );
+            CREATE TABLE vod_player_postgame (
+                match_id TEXT NOT NULL,
+                side TEXT NOT NULL,
+                slot INTEGER NOT NULL,
+                hero TEXT,
+                level INTEGER,
+                kills INTEGER,
+                deaths INTEGER,
+                assists INTEGER,
+                hero_damage INTEGER,
+                damage_taken INTEGER,
+                is_mvp INTEGER,
+                gpm REAL,
+                teamfight_participation INTEGER,
+                final_items_json TEXT,
+                PRIMARY KEY (match_id, side, slot)
+            );
+            """
+        )
+        items_g1 = json.dumps(
+            [
+                {"slot": 0, "state": "item", "equip_id": None, "base_equip_id": 2304, "name": "Iron Boots", "confidence": 0.94},
+                {"slot": 1, "state": "item", "equip_id": 101, "base_equip_id": None, "name": "Sun Blade", "confidence": 0.98},
+                {"slot": 2, "state": "item", "equip_id": 102, "base_equip_id": None, "name": "Storm Shield", "confidence": 0.97},
+                {"slot": 3, "state": "empty", "equip_id": None, "base_equip_id": None, "name": None, "confidence": 0.95},
+                {"slot": 4, "state": "unread", "equip_id": 999, "base_equip_id": None, "name": "Unread Suggestion", "confidence": 0.40},
+                {"slot": 5, "state": "item", "equip_id": 103, "base_equip_id": None, "name": "Dawn Mantle", "confidence": 0.96},
+            ]
+        )
+        items_g2 = json.dumps(
+            [
+                {"slot": 0, "state": "item", "equip_id": None, "base_equip_id": 2304, "name": "Iron Boots", "confidence": 0.92},
+                {"slot": 1, "state": "item", "equip_id": 101, "base_equip_id": None, "name": "Sun Blade", "confidence": 0.99},
+                {"slot": 2, "state": "item", "equip_id": 104, "base_equip_id": None, "name": "Gale Lance", "confidence": 0.95},
+                {"slot": 3, "state": "item", "equip_id": None, "base_equip_id": None, "name": "Bad NoId Item", "confidence": 0.90},
+                {"slot": 4, "state": "empty", "equip_id": 998, "base_equip_id": None, "name": "Empty Suggestion", "confidence": 0.95},
+                {"slot": 5, "state": "unread", "equip_id": 999, "base_equip_id": None, "name": "Unread Suggestion", "confidence": 0.40},
+            ]
+        )
+        conn.execute(
+            "INSERT INTO vod_matches VALUES ('m1', 'Solar Wolves', 'Lunar Foxes', 'blue', 'Test Cup', '2026-01-01', 'read', 'read', 'read')"
+        )
+        conn.execute("INSERT INTO vod_players VALUES ('m1', 'blue', 0, 'Zelmar', 'Starblade')")
+        conn.execute(
+            "INSERT INTO vod_player_postgame VALUES ('m1', 'blue', 0, 'Starblade', 15, 6, 1, 8, 40000, 20000, 1, 780.0, 80, ?)",
+            (items_g1,),
+        )
+
+        conn.execute(
+            "INSERT INTO vod_matches VALUES ('m2', 'Lunar Foxes', 'Solar Wolves', 'blue', 'Test Cup', '2026-01-02', 'read', 'read', 'read')"
+        )
+        conn.execute("INSERT INTO vod_players VALUES ('m2', 'red', 0, 'zelmar', 'Starblade')")
+        conn.execute(
+            "INSERT INTO vod_player_postgame VALUES ('m2', 'red', 0, 'Starblade', 14, 3, 4, 5, 50001, NULL, 0, NULL, NULL, ?)",
+            (items_g2,),
+        )
+
+        # Match 3: damage dealt NULL, damage taken present, MVP NULL, items NULL.
+        conn.execute(
+            "INSERT INTO vod_matches VALUES ('m3', 'Solar Wolves', 'Iron Owls', 'blue', 'Test Cup', '2026-01-03', 'not_shown', 'read', 'not_shown')"
+        )
+        conn.execute("INSERT INTO vod_players VALUES ('m3', 'blue', 0, 'Zelmar', 'Starblade')")
+        conn.execute(
+            "INSERT INTO vod_player_postgame VALUES ('m3', 'blue', 0, 'Starblade', 13, 2, 2, 7, NULL, 30000, NULL, NULL, NULL, NULL)"
+        )
+
+        # Match 4: different hero with no postgame v10 data -> must return None / 0 / [].
+        conn.execute(
+            "INSERT INTO vod_matches VALUES ('m4', 'Solar Wolves', 'Iron Owls', 'red', 'Test Cup', '2026-01-04', 'not_shown', 'not_shown', 'not_shown')"
+        )
+        conn.execute("INSERT INTO vod_players VALUES ('m4', 'blue', 0, 'Zelmar', 'Voidweaver')")
+        conn.commit()
+        conn.close()
+
+        os.environ["VOD_DB_PATH"] = str(vod_path)
+        status, body = _asgi_get("/api/v2/vod/players/Zelmar/hero-pool")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["mvp_count"], 1)
+        self.assertEqual(body["mvp_games"], 2)
+
+        heroes = {h["hero"]: h for h in body["heroes"]}
+        sb = heroes["Starblade"]
+        self.assertEqual(sb["games"], 3)
+        self.assertEqual(sb["avg_hero_damage"], 45001)
+        self.assertEqual(sb["hero_damage_games"], 2)
+        self.assertEqual(sb["avg_damage_taken"], 25000)
+        self.assertEqual(sb["damage_taken_games"], 2)
+        self.assertEqual(sb["mvp_count"], 1)
+        self.assertEqual(sb["mvp_games"], 2)
+        self.assertEqual(sb["items_games"], 2)
+        self.assertEqual(
+            sb["top_final_items"],
+            [
+                {"name": "Iron Boots", "count": 2},
+                {"name": "Sun Blade", "count": 2},
+                {"name": "Dawn Mantle", "count": 1},
+            ],
+        )
+
+        vw = heroes["Voidweaver"]
+        self.assertIsNone(vw["avg_hero_damage"])
+        self.assertEqual(vw["hero_damage_games"], 0)
+        self.assertIsNone(vw["avg_damage_taken"])
+        self.assertEqual(vw["damage_taken_games"], 0)
+        self.assertIsNone(vw["mvp_count"])
+        self.assertEqual(vw["mvp_games"], 0)
+        self.assertEqual(vw["top_final_items"], [])
+        self.assertEqual(vw["items_games"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

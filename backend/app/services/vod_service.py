@@ -8,6 +8,7 @@ guessing or emitting zeroes (ADR-0007).
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from collections import Counter
@@ -15,6 +16,50 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DEFAULT_VOD_DB = Path(__file__).resolve().parents[2] / "data" / "vod.db"
+
+_OPTIONAL_POSTGAME_COLS = ("hero_damage", "damage_taken", "is_mvp", "final_items_json")
+
+
+def _round_half_up_int(total: int, count: int) -> int:
+    """Exact half-up integer mean matching SQLite CAST(ROUND(AVG(x)) AS INTEGER)."""
+    return (2 * total + count) // (2 * count)
+
+
+def _parse_final_item_names(raw_json: Any) -> Optional[List[str]]:
+    """Extract catalog item names from `final_items_json` (`item` slots only; `base_equip_id` uses base name).
+
+    Returns None when `raw_json` is NULL or invalid JSON (excluded from `items_games`).
+    """
+    if raw_json is None:
+        return None
+    if isinstance(raw_json, str):
+        text = raw_json.strip()
+        if not text:
+            return None
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+    elif isinstance(raw_json, list):
+        parsed = raw_json
+    else:
+        return None
+
+    if not isinstance(parsed, list):
+        return None
+
+    names: List[str] = []
+    for slot in parsed:
+        if not isinstance(slot, dict):
+            continue
+        if slot.get("state") != "item":
+            continue
+        if slot.get("equip_id") is None and slot.get("base_equip_id") is None:
+            continue
+        name = str(slot.get("name") or "").strip()
+        if name:
+            names.append(name)
+    return names
 
 
 class VodService:
@@ -174,6 +219,8 @@ class VodService:
                 "sample_size": 0,
                 "wins": 0,
                 "win_games": 0,
+                "mvp_count": None,
+                "mvp_games": 0,
                 "heroes": [],
                 "message": "No player name provided.",
             }
@@ -188,13 +235,23 @@ class VodService:
                 "sample_size": 0,
                 "wins": 0,
                 "win_games": 0,
+                "mvp_count": None,
+                "mvp_games": 0,
                 "heroes": [],
                 "message": "No VOD data loaded (vod.db not found).",
             }
 
         try:
+            pg_cols = {
+                str(r[1])
+                for r in conn.execute("PRAGMA table_info(vod_player_postgame)").fetchall()
+            }
+            opt_select = ",\n                    ".join(
+                f"pg.{c} AS {c}" if c in pg_cols else f"NULL AS {c}"
+                for c in _OPTIONAL_POSTGAME_COLS
+            )
             rows = conn.execute(
-                """
+                f"""
                 SELECT
                     p.match_id,
                     p.side,
@@ -205,7 +262,8 @@ class VodService:
                     CASE WHEN p.side = 'blue' THEN m.blue_team ELSE m.red_team END AS team_name,
                     pg.kills,
                     pg.deaths,
-                    pg.assists
+                    pg.assists,
+                    {opt_select}
                 FROM vod_players p
                 JOIN vod_matches m ON m.match_id = p.match_id
                 LEFT JOIN vod_player_postgame pg
@@ -229,6 +287,8 @@ class VodService:
                 "sample_size": 0,
                 "wins": 0,
                 "win_games": 0,
+                "mvp_count": None,
+                "mvp_games": 0,
                 "heroes": [],
                 "message": f"No VOD games recorded for '{query}'.",
             }
@@ -238,6 +298,8 @@ class VodService:
         by_hero: Dict[str, Dict[str, Any]] = {}
         total_wins = 0
         total_win_games = 0
+        total_mvp_count = 0
+        total_mvp_games = 0
 
         for r in rows:
             name_counts[str(r["ign"]).strip()] += 1
@@ -256,6 +318,14 @@ class VodService:
                     "d_sum": 0,
                     "a_sum": 0,
                     "kda_games": 0,
+                    "hero_damage_sum": 0,
+                    "hero_damage_games": 0,
+                    "damage_taken_sum": 0,
+                    "damage_taken_games": 0,
+                    "mvp_count": 0,
+                    "mvp_games": 0,
+                    "item_counts": Counter(),
+                    "items_games": 0,
                     "last_seen": None,
                     "last_match_id": None,
                 },
@@ -272,6 +342,23 @@ class VodService:
                 bucket["d_sum"] += int(r["deaths"])
                 bucket["a_sum"] += int(r["assists"])
                 bucket["kda_games"] += 1
+            if r["hero_damage"] is not None:
+                bucket["hero_damage_sum"] += int(r["hero_damage"])
+                bucket["hero_damage_games"] += 1
+            if r["damage_taken"] is not None:
+                bucket["damage_taken_sum"] += int(r["damage_taken"])
+                bucket["damage_taken_games"] += 1
+            if r["is_mvp"] is not None:
+                bucket["mvp_games"] += 1
+                total_mvp_games += 1
+                if int(r["is_mvp"]) == 1:
+                    bucket["mvp_count"] += 1
+                    total_mvp_count += 1
+            parsed_items = _parse_final_item_names(r["final_items_json"])
+            if parsed_items is not None:
+                bucket["items_games"] += 1
+                for item_name in parsed_items:
+                    bucket["item_counts"][item_name] += 1
             m_date = str(r["match_date"]).strip() if r["match_date"] else None
             if m_date and (bucket["last_seen"] is None or m_date > bucket["last_seen"]):
                 bucket["last_seen"] = m_date
@@ -283,6 +370,17 @@ class VodService:
         for b in by_hero.values():
             kda_n = int(b["kda_games"])
             win_n = int(b["win_games"])
+            hd_n = int(b["hero_damage_games"])
+            dt_n = int(b["damage_taken_games"])
+            mvp_n = int(b["mvp_games"])
+            items_n = int(b["items_games"])
+            top_items = [
+                {"name": nm, "count": int(cnt)}
+                for nm, cnt in sorted(
+                    b["item_counts"].items(),
+                    key=lambda kv: (-kv[1], kv[0].lower(), kv[0]),
+                )[:3]
+            ]
             heroes_out.append(
                 {
                     "hero": b["hero"],
@@ -299,6 +397,14 @@ class VodService:
                         else None
                     ),
                     "kda_games": kda_n,
+                    "avg_hero_damage": _round_half_up_int(b["hero_damage_sum"], hd_n) if hd_n > 0 else None,
+                    "hero_damage_games": hd_n,
+                    "avg_damage_taken": _round_half_up_int(b["damage_taken_sum"], dt_n) if dt_n > 0 else None,
+                    "damage_taken_games": dt_n,
+                    "mvp_count": int(b["mvp_count"]) if mvp_n > 0 else None,
+                    "mvp_games": mvp_n,
+                    "top_final_items": top_items,
+                    "items_games": items_n,
                     "last_seen": b["last_seen"],
                     "last_match_id": b["last_match_id"],
                 }
@@ -313,6 +419,8 @@ class VodService:
             "sample_size": len(rows),
             "wins": total_wins,
             "win_games": total_win_games,
+            "mvp_count": total_mvp_count if total_mvp_games > 0 else None,
+            "mvp_games": total_mvp_games,
             "heroes": heroes_out,
             "message": None,
         }

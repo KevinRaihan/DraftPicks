@@ -160,6 +160,9 @@ export default function HeroPoolPanel({
                 ) : (
                   <span className="n">win/loss unrecorded</span>
                 )}
+                {playerData.mvp_games > 0 && playerData.mvp_count != null && (
+                  <span className="n">{`${playerData.mvp_count} MVP (n=${playerData.mvp_games})`}</span>
+                )}
               </div>
 
               <div className="pool-table-wrap">
@@ -171,6 +174,10 @@ export default function HeroPoolPanel({
                       <th className="num">Wins</th>
                       <th className="num">K / D / A</th>
                       <th className="num">KDA</th>
+                      <th className="num">Avg Dmg</th>
+                      <th className="num">Avg Taken</th>
+                      <th className="num">MVP</th>
+                      <th>Top Final Items</th>
                       <th className="num">Last seen</th>
                     </tr>
                   </thead>
@@ -194,12 +201,52 @@ export default function HeroPoolPanel({
                             : '—'}
                         </td>
                         <td className="num">
-                          {row.kda_games > 0
-                            ? `${row.kills.toFixed(1)} / ${row.deaths.toFixed(1)} / ${row.assists.toFixed(1)}`
-                            : '—'}
+                          {row.kda_games > 0 ? (
+                            <>
+                              {`${row.kills.toFixed(1)} / ${row.deaths.toFixed(1)} / ${row.assists.toFixed(1)}`}
+                              {' '}
+                              <span className="pool-n">{`(n=${row.kda_games})`}</span>
+                            </>
+                          ) : '—'}
                         </td>
                         <td className="num">
                           {row.kda_ratio != null ? row.kda_ratio.toFixed(2) : '—'}
+                        </td>
+                        <td className="num">
+                          {row.hero_damage_games > 0 && row.avg_hero_damage != null ? (
+                            <>
+                              {row.avg_hero_damage.toLocaleString('en-US')}
+                              {' '}
+                              <span className="pool-n">{`(n=${row.hero_damage_games})`}</span>
+                            </>
+                          ) : '—'}
+                        </td>
+                        <td className="num">
+                          {row.damage_taken_games > 0 && row.avg_damage_taken != null ? (
+                            <>
+                              {row.avg_damage_taken.toLocaleString('en-US')}
+                              {' '}
+                              <span className="pool-n">{`(n=${row.damage_taken_games})`}</span>
+                            </>
+                          ) : '—'}
+                        </td>
+                        <td className="num">
+                          {row.mvp_games > 0 && row.mvp_count != null ? (
+                            <>
+                              {row.mvp_count}
+                              {' '}
+                              <span className="pool-n">{`(n=${row.mvp_games})`}</span>
+                            </>
+                          ) : '—'}
+                        </td>
+                        <td className="pool-items-cell">
+                          {row.top_final_items?.length > 0 ? (
+                            <>
+                              {row.top_final_items.map((it) => `${it.name} (${it.count})`).join(', ')}
+                              {' '}
+                              <span className="pool-n">{`(n=${row.items_games})`}</span>
+                            </>
+                          ) : '—'}
                         </td>
                         <td className="num">
                           {row.last_seen ? row.last_seen.slice(0, 10) : '—'}

@@ -37,6 +37,9 @@ jobs:
       - name: Invariants
         run: python -m pipeline.verify
 
+      - name: VOD hero pool unit tests
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests -v
+
       - name: E2E HTTP and permutation suite
         run: python -m pipeline.e2e_suite --games 400
 
